@@ -3,6 +3,7 @@ import type { DerivedCharacter } from '../engine/derive';
 import { ABILITY_NAMES, type AbilityKey } from '../types';
 import { CLASS_MAP } from '../data/classes';
 import { SKILL_MAP } from '../data/skills';
+import { SPELL_MAP } from '../data/spells';
 
 const ABILITY_ORDER: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
@@ -99,6 +100,31 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
               </span>
             </div>
           )}
+          {ch.knownSpells.map((k) => {
+            const ids = [...k.cantrips, ...k.spells]
+              .filter((id) => SPELL_MAP[id])
+              .sort((a, b) => SPELL_MAP[a].level - SPELL_MAP[b].level);
+            if (ids.length === 0) return null;
+            return (
+              <div key={k.classId} className="mt-3">
+                <div className="mb-1 text-[11px] text-zinc-500">{k.className}的法術</div>
+                <div className="flex flex-wrap gap-1">
+                  {ids.map((id) => {
+                    const s = SPELL_MAP[id];
+                    return (
+                      <span
+                        key={id}
+                        title={s.desc}
+                        className="cursor-help rounded bg-zinc-800 px-1.5 py-0.5 text-xs text-zinc-300"
+                      >
+                        <span className="text-zinc-500">{s.level === 0 ? '戲' : s.level}</span> {s.name}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

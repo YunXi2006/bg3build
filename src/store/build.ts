@@ -13,6 +13,11 @@ export interface LevelChoice {
   asi?: [AbilityKey, AbilityKey];
 }
 
+export interface SpellPick {
+  cantrips: string[];
+  spells: string[];
+}
+
 export interface BuildState {
   raceId?: string;
   subraceId?: string;
@@ -25,6 +30,8 @@ export interface BuildState {
   /** 首職業選擇的技能熟練 */
   skillIds: string[];
   levels: LevelChoice[];
+  /** 各施法職業選的戲法與法術（key = classId） */
+  spellPicks: Record<string, SpellPick>;
 
   setRace: (raceId?: string, subraceId?: string) => void;
   setSubrace: (subraceId?: string) => void;
@@ -36,12 +43,14 @@ export interface BuildState {
   addLevel: (classId: string) => void;
   removeLastLevel: () => void;
   updateLevel: (index: number, patch: Partial<LevelChoice>) => void;
+  toggleSpell: (classId: string, kind: keyof SpellPick, spellId: string) => void;
   /** 由分享連結載入完整 Build */
   load: (s: {
     raceId?: string; subraceId?: string; backgroundId?: string;
     abilities: Record<AbilityKey, number>;
     bonus2?: AbilityKey; bonus1?: AbilityKey;
     skillIds: string[]; levels: LevelChoice[];
+    spellPicks?: Record<string, SpellPick>;
   }) => void;
   reset: () => void;
 }
@@ -67,6 +76,7 @@ export const useBuildStore = create<BuildState>()(
       abilities: { ...DEFAULT_ABILITIES },
       skillIds: [],
       levels: [],
+      spellPicks: {},
 
       setRace: (raceId, subraceId) => set({ raceId, subraceId }),
       setSubrace: (subraceId) => set({ subraceId }),
@@ -95,8 +105,18 @@ export const useBuildStore = create<BuildState>()(
         set((s) => ({
           levels: s.levels.map((lv, i) => (i === index ? { ...lv, ...patch } : lv)),
         })),
+      toggleSpell: (classId, kind, spellId) =>
+        set((s) => {
+          const cur = s.spellPicks[classId] ?? { cantrips: [], spells: [] };
+          const list = cur[kind];
+          const nextList = list.includes(spellId)
+            ? list.filter((x) => x !== spellId)
+            : [...list, spellId];
+          return { spellPicks: { ...s.spellPicks, [classId]: { ...cur, [kind]: nextList } } };
+        }),
       load: (s) =>
         set({
+          spellPicks: s.spellPicks ?? {},
           raceId: s.raceId,
           subraceId: s.subraceId,
           backgroundId: s.backgroundId,
@@ -116,6 +136,7 @@ export const useBuildStore = create<BuildState>()(
           bonus1: undefined,
           skillIds: [],
           levels: [],
+          spellPicks: {},
         }),
     }),
     { name: 'bg3build' },

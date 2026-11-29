@@ -7,6 +7,7 @@ import type { BuildState } from '../store/build';
 import { weaponDpr, spellDpr, type AdvState } from '../engine/dpr';
 import { WEAPONS, WEAPON_MAP } from '../data/weapons';
 import { SPELLS, SPELL_MAP } from '../data/spells';
+import type { SpellDef } from '../types';
 
 type Mode = 'weapon' | 'spell';
 type FightingStyle = 'none' | 'archery' | 'duelling' | 'gwf' | 'twf';
@@ -106,22 +107,46 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   }, [weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, useHex, bonusAttacks, adv, targetAC, ch, detect]);
 
   /* ---------- 法術 DPR ---------- */
-  const damageSpells = useMemo(() => {
-    const classIds = ch.classLevels.map((c) => c.classId);
-    const list = SPELLS.filter((s) => s.damage && s.damage.type !== '治療');
-    const own = list.filter((s) => s.classes.some((c) => classIds.includes(c)));
-    return own.length > 0 ? own : list;
-  }, [ch.classLevels]);
+  // 已選的傷害法術排前面，其次是可用法術表中的其他傷害法術
+  const { pickedDamage, otherDamage } = useMemo(() => {
+    const isDamage = (s: SpellDef) => !!s.damage && s.damage.type !== '治療';
+    const pickedIds = new Set(ch.knownSpells.flatMap((k) => [...k.cantrips, ...k.spells]));
+    const lists = ch.spellcasting.map((s) => s.listClassId);
+    const all = SPELLS.filter(isDamage);
+    return {
+      pickedDamage: all.filter((s) => pickedIds.has(s.id)),
+      otherDamage: all.filter(
+        (s) => !pickedIds.has(s.id) && (lists.length === 0 || s.classes.some((c) => lists.includes(c))),
+      ),
+    };
+  }, [ch.knownSpells, ch.spellcasting]);
 
-  const spell = SPELL_MAP[spellId] ?? damageSpells[0];
+  const spell =
+    pickedDamage.find((s) => s.id === spellId) ??
+    otherDamage.find((s) => s.id === spellId) ??
+    pickedDamage[0] ??
+    otherDamage[0];
   const spellcaster = ch.spellcasting[0];
+
+  // 只能以目前擁有法術位的環位施放
+  const slotOptions = useMemo(() => {
+    if (!spell || spell.level === 0) return [];
+    const owned = [1, 2, 3, 4, 5, 6].filter(
+      (n) => n >= spell.level && ((ch.sharedSlots[n - 1] ?? 0) > 0 || ch.pactSlots?.slotLevel === n),
+    );
+    return owned.length > 0 ? owned : [spell.level];
+  }, [spell, ch.sharedSlots, ch.pactSlots]);
+  const wantedSlot = spell ? Math.max(slotLevel, spell.level) : 0;
+  const effSlot = slotOptions.includes(wantedSlot) ? wantedSlot : slotOptions[0] ?? 0;
+  const hasSlotForSpell =
+    !!spell && spell.level > 0 && ((ch.sharedSlots[effSlot - 1] ?? 0) > 0 || ch.pactSlots?.slotLevel === effSlot);
 
   const spellResult = useMemo(() => {
     if (!spell || ch.totalLevel === 0) return null;
-    const sc = ch.spellcasting.find((s) => spell.classes.includes(s.classId)) ?? spellcaster;
+    const sc = ch.spellcasting.find((s) => spell.classes.includes(s.listClassId)) ?? spellcaster;
     const dc = sc?.dc ?? 8 + ch.profBonus;
     const atk = sc?.attackBonus ?? ch.profBonus;
-    const slot = spell.level === 0 ? 0 : Math.max(slotLevel, spell.level);
+    const slot = spell.level === 0 ? 0 : effSlot;
     const agMod = agonizing && detect.canAgonize ? ch.mods.CHA : 0;
 
     const calc = (acOrSave: number, isSave: boolean) =>
@@ -139,7 +164,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
     const isSave = spell.attack === 'save';
     return { dc, atk, isSave, calc, result: calc(isSave ? saveBonus : targetAC, isSave) };
-  }, [spell, slotLevel, saveBonus, agonizing, adv, targetAC, ch, detect, spellcaster]);
+  }, [spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, detect, spellcaster]);
 
   /* ---------- 圖表資料 ---------- */
   const chartData = useMemo(() => {
@@ -268,15 +293,20 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         <div className="space-y-2 text-xs">
           <div className="flex flex-wrap gap-2">
             <select value={spell?.id} onChange={(e) => { setSpellId(e.target.value); setSlotLevel(SPELL_MAP[e.target.value]?.level ?? 0); }} className="max-w-56 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
-              {damageSpells.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.level === 0 ? '戲法' : `${s.level}環`}・{s.name}（{s.damage?.dice} {s.damage?.type}）
-                </option>
-              ))}
+              {pickedDamage.length > 0 && (
+                <optgroup label="已選法術">
+                  {pickedDamage.map((s) => <SpellOption key={s.id} s={s} />)}
+                </optgroup>
+              )}
+              {otherDamage.length > 0 && (
+                <optgroup label={pickedDamage.length > 0 ? '其他可用法術' : '可用法術'}>
+                  {otherDamage.map((s) => <SpellOption key={s.id} s={s} />)}
+                </optgroup>
+              )}
             </select>
             {spell && spell.level > 0 && (
-              <select value={Math.max(slotLevel, spell.level)} onChange={(e) => setSlotLevel(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
-                {[1, 2, 3, 4, 5, 6].filter((n) => n >= spell.level).map((n) => (
+              <select value={effSlot} onChange={(e) => setSlotLevel(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
+                {slotOptions.map((n) => (
                   <option key={n} value={n}>以 {n} 環施放</option>
                 ))}
               </select>
@@ -292,6 +322,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               </label>
             )}
           </div>
+          {spell && spell.level > 0 && !hasSlotForSpell && (
+            <div className="rounded bg-red-500/10 px-2 py-1 text-red-300">目前沒有 {spell.level} 環以上的法術位可施放此法術。</div>
+          )}
           {spell?.id === 'eldritch-blast' && detect.canAgonize && (
             <Toggle checked={agonizing} onChange={setAgonizing} label={`痛苦爆轟（每道 +${ch.mods.CHA}）`} />
           )}
@@ -345,6 +378,14 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         簡化模型：未計入裝備特效、戰技與至聖斬消耗；偷襲以期望值近似。
       </p>
     </div>
+  );
+}
+
+function SpellOption({ s }: { s: SpellDef }) {
+  return (
+    <option value={s.id}>
+      {s.level === 0 ? '戲法' : `${s.level}環`}・{s.name}（{s.damage?.dice} {s.damage?.type}）
+    </option>
   );
 }
 

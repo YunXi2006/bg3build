@@ -1,7 +1,7 @@
 // Build 狀態 ↔ 分享連結的序列化
 
 import type { AbilityKey } from '../types';
-import type { BuildState, LevelChoice } from './build';
+import type { BuildState, LevelChoice, SpellPick } from './build';
 
 const ABILITY_ORDER: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
@@ -14,12 +14,14 @@ interface ShareData {
   b1?: AbilityKey;
   sk: string[];
   lv: LevelChoice[];
+  /** 法術選擇：classId → [戲法, 法術] */
+  sp?: Record<string, [string[], string[]]>;
 }
 
 export type SharableBuild = Pick<
   BuildState,
   'raceId' | 'subraceId' | 'backgroundId' | 'abilities' | 'bonus2' | 'bonus1' | 'skillIds' | 'levels'
->;
+> & { spellPicks?: Record<string, SpellPick> };
 
 export function encodeBuild(s: SharableBuild): string {
   const data: ShareData = {
@@ -32,6 +34,11 @@ export function encodeBuild(s: SharableBuild): string {
     sk: s.skillIds,
     lv: s.levels,
   };
+  const sp: Record<string, [string[], string[]]> = {};
+  for (const [cls, pick] of Object.entries(s.spellPicks ?? {})) {
+    if (pick.cantrips.length || pick.spells.length) sp[cls] = [pick.cantrips, pick.spells];
+  }
+  if (Object.keys(sp).length) data.sp = sp;
   const json = JSON.stringify(data);
   // UTF-8 安全的 base64（URL 友善字元）
   return btoa(String.fromCharCode(...new TextEncoder().encode(json)))
@@ -60,10 +67,23 @@ export function decodeBuild(code: string): SharableBuild | null {
       levels: data.lv
         .filter((l) => l && typeof l.classId === 'string')
         .slice(0, 12),
+      spellPicks: decodeSpellPicks(data.sp),
     };
   } catch {
     return null;
   }
+}
+
+function decodeSpellPicks(sp: unknown): Record<string, SpellPick> {
+  const out: Record<string, SpellPick> = {};
+  if (!sp || typeof sp !== 'object') return out;
+  const strings = (v: unknown) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  for (const [cls, pair] of Object.entries(sp as Record<string, unknown>)) {
+    if (!Array.isArray(pair)) continue;
+    out[cls] = { cantrips: strings(pair[0]), spells: strings(pair[1]) };
+  }
+  return out;
 }
 
 function clampScore(n: unknown): number {

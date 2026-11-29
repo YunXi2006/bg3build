@@ -7,6 +7,8 @@ import { CLASS_MAP } from '../data/classes';
 import { RACE_MAP } from '../data/races';
 import { BACKGROUNDS } from '../data/backgrounds';
 import { FEAT_MAP } from '../data/feats';
+import { SPELL_MAP } from '../data/spells';
+import { getCasters, effectiveCasterType, type CasterInfo } from './spellRules';
 import {
   FULL_CASTER_SLOTS,
   HALF_CASTER_SLOTS,
@@ -23,6 +25,8 @@ export interface DerivedFeature {
 
 export interface DerivedSpellcasting {
   classId: string;
+  /** 使用的法術表（魔能騎士／詭術師 = wizard） */
+  listClassId: string;
   className: string;
   ability: AbilityKey;
   dc: number;
@@ -44,6 +48,10 @@ export interface DerivedCharacter {
   skills: { id: string; source: string }[];
   features: DerivedFeature[];
   spellcasting: DerivedSpellcasting[];
+  /** 各施法職業的習得規則 */
+  casters: CasterInfo[];
+  /** 目前生效的已選法術（已排除超出環位上限或不屬於該法術表的） */
+  knownSpells: { classId: string; className: string; cantrips: string[]; spells: string[] }[];
   /** 共用法術位（多職業合算），索引 = 環位-1 */
   sharedSlots: number[];
   pactSlots?: { slots: number; slotLevel: number };
@@ -220,37 +228,54 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
 
   // ---- 施法 ----
   const profBonus = totalLevel > 0 ? proficiencyBonus(totalLevel) : 2;
-  const spellcasting: DerivedSpellcasting[] = [];
-  for (const { classId, level, subclassId } of classLevels) {
-    const cls = CLASS_MAP[classId];
-    if (!cls?.spellcastingAbility) continue;
-    // 聖騎士/遊俠 1 級尚無法術
-    if (cls.casterType === 'half' && level < 2) continue;
-    spellcasting.push({
-      classId,
-      className: cls.name,
-      ability: cls.spellcastingAbility,
-      dc: 8 + profBonus + mods[cls.spellcastingAbility],
-      attackBonus: profBonus + mods[cls.spellcastingAbility],
-    });
-    void subclassId;
-  }
+  const casters = getCasters(classLevels, mods);
+  const spellcasting: DerivedSpellcasting[] = casters.map((c) => ({
+    classId: c.classId,
+    listClassId: c.listClassId,
+    className: c.className,
+    ability: c.ability,
+    dc: 8 + profBonus + mods[c.ability],
+    attackBonus: profBonus + mods[c.ability],
+  }));
+
+  // ---- 已選法術驗證 ----
+  const knownSpells = casters.map((c) => {
+    const picks = build.spellPicks?.[c.classId] ?? { cantrips: [], spells: [] };
+    const valid = (id: string, cantrip: boolean) => {
+      const s = SPELL_MAP[id];
+      if (!s || !s.classes.includes(c.listClassId)) return false;
+      return cantrip ? s.level === 0 : s.level >= 1 && s.level <= c.maxSpellLevel;
+    };
+    const cantrips = picks.cantrips.filter((id) => valid(id, true));
+    const spells = picks.spells.filter((id) => valid(id, false));
+    const inactive = picks.cantrips.length - cantrips.length + picks.spells.length - spells.length;
+    if (cantrips.length > c.cantrips) {
+      warnings.push(`${c.className}：戲法選了 ${cantrips.length} 個，上限 ${c.cantrips} 個。`);
+    }
+    if (spells.length > c.spells) {
+      warnings.push(`${c.className}：法術選了 ${spells.length} 個，上限 ${c.spells} 個。`);
+    }
+    if (inactive > 0) {
+      warnings.push(`${c.className}：有 ${inactive} 個已選法術超出目前可用環位，暫不生效。`);
+    }
+    return { classId: c.classId, className: c.className, cantrips, spells };
+  });
 
   // ---- 法術位（多職業合算規則）----
   let sharedSlots: number[] = [0, 0, 0, 0, 0, 0];
-  const casters = classLevels.filter((c) => {
-    const t = CLASS_MAP[c.classId]?.casterType;
+  const slotCasters = classLevels.filter((c) => {
+    const t = effectiveCasterType(c);
     return t === 'full' || t === 'half' || t === 'third';
   });
-  if (casters.length === 1) {
-    const c = casters[0];
-    const t = CLASS_MAP[c.classId]!.casterType;
+  if (slotCasters.length === 1) {
+    const c = slotCasters[0];
+    const t = effectiveCasterType(c);
     const table = t === 'full' ? FULL_CASTER_SLOTS : t === 'half' ? HALF_CASTER_SLOTS : THIRD_CASTER_SLOTS;
     sharedSlots = table[c.level - 1];
-  } else if (casters.length > 1) {
+  } else if (slotCasters.length > 1) {
     let casterLevel = 0;
-    for (const c of casters) {
-      const t = CLASS_MAP[c.classId]!.casterType;
+    for (const c of slotCasters) {
+      const t = effectiveCasterType(c);
       casterLevel += t === 'full' ? c.level : t === 'half' ? Math.floor(c.level / 2) : Math.floor(c.level / 3);
     }
     if (casterLevel > 0) sharedSlots = FULL_CASTER_SLOTS[Math.min(12, casterLevel) - 1];
@@ -273,6 +298,8 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     skills,
     features,
     spellcasting,
+    casters,
+    knownSpells,
     sharedSlots,
     pactSlots,
     warnings,

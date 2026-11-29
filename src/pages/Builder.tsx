@@ -10,6 +10,7 @@ import { FEATS, FEAT_MAP } from '../data/feats';
 import { ABILITY_NAMES, type AbilityKey } from '../types';
 import CharacterPanel from '../components/CharacterPanel';
 import DprPanel from '../components/DprPanel';
+import SpellPicker from '../components/SpellPicker';
 
 const ABILITY_ORDER: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
@@ -29,7 +30,7 @@ export default function Builder() {
   const ch = useMemo(
     () => deriveCharacter(build),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [build.raceId, build.subraceId, build.backgroundId, build.abilities, build.bonus2, build.bonus1, build.skillIds, build.levels],
+    [build.raceId, build.subraceId, build.backgroundId, build.abilities, build.bonus2, build.bonus1, build.skillIds, build.levels, build.spellPicks],
   );
 
   const share = async () => {
@@ -72,6 +73,7 @@ export default function Builder() {
           <AbilitySection />
           <SkillSection />
           <LevelSection />
+          <SpellPicker ch={ch} />
         </div>
         <div className="space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
           <DprPanel ch={ch} build={build} />
