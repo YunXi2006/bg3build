@@ -1,0 +1,196 @@
+// 子職業（與少數本職業）額外賦予的法術，以 bg3.wiki 遊戲內資料為準
+// key：'classId'（本職業）或 'classId:subclassId'（子職業 id 只在職業內唯一）
+
+import type { AbilityKey } from '../types';
+
+export interface SpellGrantStep {
+  /** 職業等級 */
+  level: number;
+  spells: string[];
+}
+
+export interface SpellChoiceDef {
+  id: string;
+  level: number;
+  count: number;
+  label: string;
+  /** 固定清單，或任何職業的法術（maxLevel 'class' = 該職業目前可習得的最高環位） */
+  pool:
+    | string[]
+    | { anyClass: true; minLevel: number; maxLevel: number | 'class'; excludeClass?: string };
+}
+
+export interface SubclassSpellDef {
+  name: string;
+  /** always = 常備（不佔名額）；expanded = 加入可選法術表（契術師宗主） */
+  kind: 'always' | 'expanded';
+  grants: SpellGrantStep[];
+  choices?: SpellChoiceDef[];
+  /** 大地結社：3／5／7／9 級各選一種大地 */
+  lands?: boolean;
+  /** 非施法職業施放時使用的屬性 */
+  ability?: AbilityKey;
+  note?: string;
+}
+
+const g = (level: number, ...spells: string[]): SpellGrantStep => ({ level, spells });
+
+export const SUBCLASS_SPELLS: Record<string, SubclassSpellDef> = {
+  /* ---------- 牧師：領域法術（常備）---------- */
+  'cleric:life': {
+    name: '生命領域', kind: 'always',
+    grants: [g(1, 'bless', 'cure-wounds'), g(3, 'aid', 'lesser-restoration'), g(5, 'revivify', 'beacon-of-hope'), g(7, 'guardian-of-faith', 'death-ward'), g(9, 'greater-restoration', 'mass-cure-wounds')],
+  },
+  'cleric:light': {
+    name: '光明領域', kind: 'always',
+    grants: [g(1, 'light', 'burning-hands', 'faerie-fire'), g(3, 'flaming-sphere', 'scorching-ray'), g(5, 'daylight', 'fireball'), g(7, 'guardian-of-faith', 'wall-of-fire'), g(9, 'destructive-wave', 'flame-strike')],
+  },
+  'cleric:trickery': {
+    name: '詭術領域', kind: 'always',
+    grants: [g(1, 'charm-person', 'disguise-self'), g(3, 'mirror-image', 'pass-without-trace'), g(5, 'bestow-curse', 'fear'), g(7, 'dimension-door', 'polymorph'), g(9, 'dominate-person', 'seeming')],
+  },
+  'cleric:knowledge': {
+    name: '知識領域', kind: 'always',
+    grants: [g(1, 'command', 'sleep'), g(3, 'calm-emotions', 'hold-person'), g(5, 'slow', 'speak-with-dead'), g(7, 'confusion', 'otilukes-resilient-sphere'), g(9, 'dominate-person', 'telekinesis')],
+  },
+  'cleric:nature': {
+    name: '自然領域', kind: 'always',
+    grants: [g(1, 'speak-with-animals', 'animal-friendship'), g(3, 'barkskin', 'spike-growth'), g(5, 'plant-growth', 'sleet-storm'), g(7, 'dominate-beast', 'grasping-vine'), g(9, 'insect-plague', 'wall-of-stone')],
+  },
+  'cleric:tempest': {
+    name: '風暴領域', kind: 'always',
+    grants: [g(1, 'thunderwave', 'fog-cloud'), g(3, 'gust-of-wind', 'shatter'), g(5, 'call-lightning', 'sleet-storm'), g(7, 'freedom-of-movement', 'ice-storm'), g(9, 'destructive-wave', 'insect-plague')],
+  },
+  'cleric:war': {
+    name: '戰爭領域', kind: 'always',
+    grants: [g(1, 'divine-favour', 'shield-of-faith'), g(3, 'magic-weapon', 'spiritual-weapon'), g(5, 'spirit-guardians', 'crusaders-mantle'), g(7, 'freedom-of-movement', 'stoneskin'), g(9, 'flame-strike', 'hold-monster')],
+  },
+  'cleric:death': {
+    name: '死亡領域', kind: 'always',
+    grants: [g(1, 'false-life', 'ray-of-sickness'), g(3, 'blindness', 'ray-of-enfeeblement'), g(5, 'animate-dead', 'vampiric-touch'), g(7, 'blight', 'death-ward'), g(9, 'cloudkill', 'contagion')],
+    choices: [{ id: 'death-cantrip', level: 1, count: 1, label: '死亡領域戲法', pool: ['bone-chill', 'bursting-sinew', 'toll-the-dead'] }],
+  },
+
+  /* ---------- 聖騎士：誓言法術（常備）---------- */
+  'paladin:devotion': {
+    name: '奉獻誓言', kind: 'always',
+    grants: [g(3, 'protection-from-evil-and-good', 'sanctuary'), g(5, 'lesser-restoration', 'silence'), g(9, 'remove-curse', 'beacon-of-hope')],
+  },
+  'paladin:ancients': {
+    name: '遠古誓言', kind: 'always',
+    grants: [g(3, 'speak-with-animals', 'ensnaring-strike'), g(5, 'misty-step', 'moonbeam'), g(9, 'protection-from-energy', 'plant-growth')],
+  },
+  'paladin:vengeance': {
+    name: '復仇誓言', kind: 'always',
+    grants: [g(3, 'bane', 'hunters-mark'), g(5, 'misty-step', 'hold-person'), g(9, 'haste', 'protection-from-energy')],
+  },
+  'paladin:oathbreaker': {
+    name: '破誓者', kind: 'always',
+    grants: [g(3, 'hellish-rebuke', 'inflict-wounds'), g(5, 'crown-of-madness', 'darkness'), g(9, 'bestow-curse', 'animate-dead')],
+  },
+  'paladin:crown': {
+    name: '王權誓言', kind: 'always',
+    grants: [g(3, 'command', 'compelled-duel'), g(5, 'warding-bond', 'spiritual-weapon'), g(9, 'spirit-guardians', 'crusaders-mantle')],
+  },
+
+  /* ---------- 德魯伊：結社法術（常備）---------- */
+  'druid:land': {
+    name: '大地結社', kind: 'always', grants: [], lands: true,
+    note: '3／5／7／9 級各選一種大地（可重複），獲得該大地的結社法術。',
+  },
+  'druid:spores': {
+    name: '孢子結社', kind: 'always',
+    grants: [g(2, 'bone-chill'), g(3, 'blindness', 'detect-thoughts'), g(5, 'animate-dead', 'gaseous-form'), g(7, 'blight', 'confusion'), g(9, 'cloudkill', 'contagion')],
+  },
+  'druid:stars': {
+    name: '星辰結社', kind: 'always',
+    grants: [g(2, 'guidance', 'guiding-bolt')],
+    note: '星圖可免法術位施放曉示聖矢（2 級 2 次、5 級 3 次、9 級 4 次，長休回復）。',
+  },
+
+  /* ---------- 契術師：宗主擴充法術表 ---------- */
+  'warlock:fiend': {
+    name: '邪魔宗主', kind: 'expanded',
+    grants: [g(1, 'burning-hands', 'command'), g(3, 'blindness', 'scorching-ray'), g(5, 'fireball', 'stinking-cloud'), g(7, 'wall-of-fire', 'fire-shield'), g(9, 'cone-of-cold', 'flame-strike')],
+  },
+  'warlock:great-old-one': {
+    name: '舊日支配者宗主', kind: 'expanded',
+    grants: [g(1, 'dissonant-whispers', 'tashas-hideous-laughter'), g(3, 'detect-thoughts', 'phantasmal-force'), g(5, 'bestow-curse', 'slow'), g(7, 'dominate-beast', 'evards-black-tentacles'), g(9, 'dominate-person', 'telekinesis')],
+  },
+  'warlock:archfey': {
+    name: '至高妖精宗主', kind: 'expanded',
+    grants: [g(1, 'faerie-fire', 'sleep'), g(3, 'calm-emotions', 'phantasmal-force'), g(5, 'blink', 'plant-growth'), g(7, 'dominate-beast', 'greater-invisibility'), g(9, 'dominate-person', 'seeming')],
+  },
+  'warlock:hexblade': {
+    name: '妖巫之刃宗主', kind: 'expanded',
+    grants: [g(1, 'shield', 'wrathful-smite'), g(3, 'blur', 'branding-smite'), g(5, 'blink', 'elemental-weapon'), g(7, 'phantasmal-killer', 'staggering-smite'), g(9, 'banishing-smite', 'cone-of-cold')],
+  },
+
+  /* ---------- 遊俠（常備）---------- */
+  'ranger:gloom-stalker': {
+    name: '幽域追跡者', kind: 'always',
+    grants: [g(3, 'disguise-self'), g(5, 'misty-step'), g(9, 'fear')],
+  },
+  'ranger:swarmkeeper': {
+    name: '蟲群守衛', kind: 'always',
+    grants: [g(3, 'mage-hand', 'faerie-fire'), g(5, 'web'), g(9, 'gaseous-form')],
+  },
+
+  /* ---------- 術士 ---------- */
+  'sorcerer:shadow': {
+    name: '暗影魔法', kind: 'always',
+    grants: [g(3, 'darkness')],
+    note: '黑暗術也可花 2 點術法點以「暗夜之眼」施放。',
+  },
+
+  /* ---------- 吟遊詩人：魔法祕密 ---------- */
+  bard: {
+    name: '魔法祕密', kind: 'always', grants: [],
+    choices: [{ id: 'secrets10', level: 10, count: 2, label: '魔法祕密（任何職業的法術）', pool: { anyClass: true, minLevel: 0, maxLevel: 'class' } }],
+  },
+  'bard:lore': {
+    name: '學識學院', kind: 'always', grants: [],
+    choices: [{ id: 'secrets6', level: 6, count: 2, label: '額外魔法祕密（3 環以下、非吟遊詩人法術）', pool: { anyClass: true, minLevel: 0, maxLevel: 3, excludeClass: 'bard' } }],
+  },
+
+  /* ---------- 非施法職業 ---------- */
+  'monk:shadow': {
+    name: '暗影之道', kind: 'always', ability: 'WIS',
+    grants: [g(3, 'minor-illusion', 'pass-without-trace', 'darkness', 'darkvision', 'silence')],
+    note: '暗影技藝：行旅無跡、黑暗術、黑暗視覺、沉默術各消耗 2 點氣。',
+  },
+  'barbarian:wildheart': {
+    name: '野性之心', kind: 'always', ability: 'WIS',
+    grants: [g(3, 'speak-with-animals')],
+    note: '動物交談每長休一次。',
+  },
+  'fighter:arcane-archer': {
+    name: '奧術射手', kind: 'always', ability: 'INT', grants: [],
+    choices: [{ id: 'archer-cantrip', level: 3, count: 1, label: '奧術射手學識（戲法）', pool: ['guidance', 'light', 'true-strike'] }],
+  },
+};
+
+export const LANDS: { id: string; name: string }[] = [
+  { id: 'arctic', name: '極地' },
+  { id: 'coast', name: '海岸' },
+  { id: 'desert', name: '沙漠' },
+  { id: 'forest', name: '森林' },
+  { id: 'grassland', name: '草原' },
+  { id: 'mountain', name: '山地' },
+  { id: 'swamp', name: '沼澤' },
+  { id: 'underdark', name: '幽暗地域' },
+];
+
+export const LAND_LEVELS = [3, 5, 7, 9];
+
+/** 大地 → 德魯伊等級 → 結社法術 */
+export const LAND_SPELLS: Record<string, Record<number, string[]>> = {
+  arctic: { 3: ['hold-person', 'spike-growth'], 5: ['sleet-storm', 'haste'], 7: ['conjure-minor-elementals', 'ice-storm'], 9: ['cone-of-cold', 'contagion'] },
+  coast: { 3: ['mirror-image', 'misty-step'], 5: ['sleet-storm', 'call-lightning'], 7: ['freedom-of-movement', 'confusion'], 9: ['conjure-elemental', 'greater-restoration'] },
+  desert: { 3: ['blur', 'silence'], 5: ['protection-from-energy', 'hypnotic-pattern'], 7: ['blight', 'wall-of-fire'], 9: ['wall-of-stone', 'insect-plague'] },
+  forest: { 3: ['barkskin', 'hold-person'], 5: ['call-lightning', 'plant-growth'], 7: ['conjure-minor-elementals', 'grasping-vine'], 9: ['mass-cure-wounds', 'contagion'] },
+  grassland: { 3: ['invisibility', 'pass-without-trace'], 5: ['daylight', 'haste'], 7: ['freedom-of-movement', 'polymorph'], 9: ['greater-restoration', 'insect-plague'] },
+  mountain: { 3: ['mirror-image', 'spike-growth'], 5: ['lightning-bolt', 'fly'], 7: ['stoneskin', 'dominate-beast'], 9: ['wall-of-stone', 'conjure-elemental'] },
+  swamp: { 3: ['melfs-acid-arrow', 'darkness'], 5: ['stinking-cloud', 'vampiric-touch'], 7: ['blight', 'grasping-vine'], 9: ['insect-plague', 'cloudkill'] },
+  underdark: { 3: ['web', 'misty-step'], 5: ['gaseous-form', 'stinking-cloud'], 7: ['greater-invisibility', 'dominate-beast'], 9: ['contagion', 'cloudkill'] },
+};

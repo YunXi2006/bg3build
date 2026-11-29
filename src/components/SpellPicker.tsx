@@ -1,16 +1,44 @@
 import { useState } from 'react';
 import type { DerivedCharacter } from '../engine/derive';
 import type { CasterInfo } from '../engine/spellRules';
+import type { GrantedSpellGroup, LandChoiceState, SpellChoiceState } from '../engine/grants';
 import { useBuildStore, type SpellPick } from '../store/build';
 import { SPELLS, SPELL_MAP } from '../data/spells';
+import { CLASS_MAP } from '../data/classes';
+import { LANDS } from '../data/subclassSpells';
 import { ABILITY_NAMES, type SpellDef } from '../types';
 
 const EMPTY: SpellPick = { cantrips: [], spells: [] };
 
 const levelLabel = (lv: number) => (lv === 0 ? '戲法' : `${lv} 環`);
 
+const spellTitle = (s: SpellDef) =>
+  `${s.desc}${s.damage ? `（${s.damage.dice} ${s.damage.type}）` : ''}`;
+
+const byLevel = (ids: string[]) =>
+  ids
+    .map((id) => SPELL_MAP[id])
+    .filter((s): s is SpellDef => !!s)
+    .sort((a, b) => a.level - b.level);
+
 export default function SpellPicker({ ch }: { ch: DerivedCharacter }) {
-  if (ch.casters.length === 0) return null;
+  const casterIds = new Set(ch.casters.map((c) => c.classId));
+  // 沒有施法能力、但子職業有賦予法術或選項的職業（暗影武僧、奧術射手…）
+  const extraIds = [
+    ...new Set([
+      ...ch.grantedSpells.map((g) => g.classId),
+      ...ch.spellChoices.map((c) => c.classId),
+    ]),
+  ].filter((id) => !casterIds.has(id));
+
+  if (ch.casters.length === 0 && extraIds.length === 0) return null;
+
+  const forClass = (classId: string) => ({
+    groups: ch.grantedSpells.filter((g) => g.classId === classId),
+    choices: ch.spellChoices.filter((c) => c.classId === classId),
+    lands: ch.landChoices.filter((l) => l.classId === classId),
+  });
+
   return (
     <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
       <h2 className="text-lg font-semibold text-zinc-100">5. 法術選擇</h2>
@@ -21,14 +49,34 @@ export default function SpellPicker({ ch }: { ch: DerivedCharacter }) {
             key={c.classId}
             caster={c}
             known={ch.knownSpells.find((k) => k.classId === c.classId) ?? EMPTY}
+            {...forClass(c.classId)}
           />
         ))}
+        {extraIds.map((classId) => {
+          const entry = ch.classLevels.find((c) => c.classId === classId);
+          return (
+            <div key={classId} className="rounded-lg border border-zinc-800/70 bg-zinc-900/50 p-3">
+              <span className="font-semibold text-amber-200">
+                {CLASS_MAP[classId]?.name} {entry?.level}
+              </span>
+              <GrantBlocks {...forClass(classId)} />
+            </div>
+          );
+        })}
       </div>
     </section>
   );
 }
 
-function CasterCard({ caster, known }: { caster: CasterInfo; known: SpellPick }) {
+interface GrantProps {
+  groups: GrantedSpellGroup[];
+  choices: SpellChoiceState[];
+  lands: LandChoiceState[];
+}
+
+function CasterCard({
+  caster, known, groups, choices, lands,
+}: { caster: CasterInfo; known: SpellPick } & GrantProps) {
   const toggleSpell = useBuildStore((s) => s.toggleSpell);
   const levels = [
     ...(caster.cantrips > 0 ? [0] : []),
@@ -38,21 +86,20 @@ function CasterCard({ caster, known }: { caster: CasterInfo; known: SpellPick })
   const [query, setQuery] = useState('');
   const activeTab = levels.includes(tab) ? tab : levels[0];
 
+  const always = new Set(groups.filter((g) => g.kind === 'always').flatMap((g) => g.spellIds));
+  const expanded = new Set(groups.filter((g) => g.kind === 'expanded').flatMap((g) => g.spellIds));
+
   const q = query.trim().toLowerCase();
   const list = SPELLS.filter(
     (s) =>
-      s.classes.includes(caster.listClassId) &&
+      (s.classes.includes(caster.listClassId) || expanded.has(s.id)) &&
       levels.includes(s.level) &&
       (q
         ? s.name.toLowerCase().includes(q) || s.nameEn.toLowerCase().includes(q)
         : s.level === activeTab),
   );
 
-  const chosen = [...known.cantrips, ...known.spells]
-    .map((id) => SPELL_MAP[id])
-    .filter((s): s is SpellDef => !!s)
-    .sort((a, b) => a.level - b.level);
-
+  const chosen = byLevel([...known.cantrips, ...known.spells]);
   const toggle = (s: SpellDef) =>
     toggleSpell(caster.classId, s.level === 0 ? 'cantrips' : 'spells', s.id);
 
@@ -80,6 +127,8 @@ function CasterCard({ caster, known }: { caster: CasterInfo; known: SpellPick })
       </div>
       {caster.note && <p className="mt-1 text-xs text-zinc-600">{caster.note}</p>}
 
+      <GrantBlocks groups={groups} choices={choices} lands={lands} />
+
       {/* 已選 */}
       {chosen.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
@@ -97,34 +146,48 @@ function CasterCard({ caster, known }: { caster: CasterInfo; known: SpellPick })
       )}
 
       {/* 環位分頁 + 搜尋 */}
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        {levels.map((lv) => (
-          <button
-            key={lv}
-            onClick={() => {
-              setTab(lv);
-              setQuery('');
-            }}
-            className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
-              !q && activeTab === lv
-                ? 'bg-sky-500/20 text-sky-200'
-                : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            {levelLabel(lv)}
-          </button>
-        ))}
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜尋法術…"
-          className="ml-auto w-32 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
-        />
-      </div>
+      {levels.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          {levels.map((lv) => (
+            <button
+              key={lv}
+              onClick={() => {
+                setTab(lv);
+                setQuery('');
+              }}
+              className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
+                !q && activeTab === lv
+                  ? 'bg-sky-500/20 text-sky-200'
+                  : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {levelLabel(lv)}
+            </button>
+          ))}
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜尋法術…"
+            className="ml-auto w-32 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
+          />
+        </div>
+      )}
 
       {/* 法術清單 */}
       <div className="mt-2 flex flex-wrap gap-1.5">
         {list.map((s) => {
+          if (always.has(s.id)) {
+            return (
+              <span
+                key={s.id}
+                title={`${spellTitle(s)}（子職業常備，不佔名額）`}
+                className="cursor-help rounded-md border border-amber-500/30 px-2 py-1 text-xs text-amber-300/80"
+              >
+                {q && <span className="text-zinc-500">{levelLabel(s.level)} </span>}
+                {s.name} <span className="text-[10px] text-amber-400/70">常備</span>
+              </span>
+            );
+          }
           const isCantrip = s.level === 0;
           const on = (isCantrip ? known.cantrips : known.spells).includes(s.id);
           const full = isCantrip
@@ -136,7 +199,7 @@ function CasterCard({ caster, known }: { caster: CasterInfo; known: SpellPick })
               key={s.id}
               onClick={() => toggle(s)}
               disabled={disabled}
-              title={`${s.desc}${s.damage ? `（${s.damage.dice} ${s.damage.type}）` : ''}`}
+              title={spellTitle(s)}
               className={`rounded-md px-2 py-1 text-xs transition-colors ${
                 on
                   ? 'bg-amber-500/25 text-amber-200'
@@ -147,6 +210,9 @@ function CasterCard({ caster, known }: { caster: CasterInfo; known: SpellPick })
             >
               {q && <span className="text-zinc-500">{levelLabel(s.level)} </span>}
               {s.name}
+              {expanded.has(s.id) && !s.classes.includes(caster.listClassId) && (
+                <span className="ml-1 text-[10px] text-sky-300/80">宗主</span>
+              )}
               {s.damage && s.damage.type !== '治療' && (
                 <span className="ml-1 text-red-300/70">{s.damage.dice}</span>
               )}
@@ -154,7 +220,148 @@ function CasterCard({ caster, known }: { caster: CasterInfo; known: SpellPick })
             </button>
           );
         })}
-        {list.length === 0 && <span className="text-xs text-zinc-600">沒有符合的法術。</span>}
+        {levels.length > 0 && list.length === 0 && (
+          <span className="text-xs text-zinc-600">沒有符合的法術。</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 子職業賦予的常備法術、大地選擇與法術選擇 */
+function GrantBlocks({ groups, choices, lands }: GrantProps) {
+  const setChoice = useBuildStore((s) => s.setChoice);
+  const alwaysGroups = groups.filter((g) => g.kind === 'always');
+  const expandedGroups = groups.filter((g) => g.kind === 'expanded');
+  if (groups.length === 0 && choices.length === 0 && lands.length === 0) return null;
+
+  return (
+    <div className="mt-2 space-y-2">
+      {alwaysGroups.map((g) => {
+        const spells = byLevel(g.spellIds);
+        return (
+          <div key={g.source} className="rounded-md bg-amber-500/5 px-2.5 py-2">
+            <div className="text-xs text-amber-300/90">
+              {g.source}・常備法術（不佔名額，以{ABILITY_NAMES[g.ability]}施放）
+            </div>
+            {spells.length > 0 ? (
+              <div className="mt-1 flex flex-wrap gap-1">
+                {spells.map((s) => (
+                  <span
+                    key={s.id}
+                    title={spellTitle(s)}
+                    className="cursor-help rounded border border-amber-500/30 px-1.5 py-0.5 text-xs text-amber-200"
+                  >
+                    <span className="text-amber-400/60">{levelLabel(s.level)}</span> {s.name}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-1 text-xs text-zinc-600">完成下方的選擇後會列在這裡。</div>
+            )}
+            {g.note && <div className="mt-1 text-[11px] text-zinc-500">{g.note}</div>}
+          </div>
+        );
+      })}
+
+      {expandedGroups.map((g) => (
+        <div key={g.source} className="rounded-md bg-sky-500/5 px-2.5 py-2 text-xs text-sky-300/90">
+          {g.source}・擴充法術表：{byLevel(g.spellIds).map((s) => s.name).join('、')}
+          <span className="text-zinc-500">（可在下方清單中選擇，標示「宗主」）</span>
+        </div>
+      ))}
+
+      {lands.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+          {lands.map((l) => (
+            <label key={l.key} className="flex items-center gap-1">
+              {l.level} 級大地
+              <select
+                value={l.selected ?? ''}
+                onChange={(e) => setChoice(l.key, e.target.value ? [e.target.value] : [])}
+                className={`rounded-md border px-1.5 py-1 text-xs ${
+                  l.selected
+                    ? 'border-zinc-700 bg-zinc-900 text-zinc-200'
+                    : 'border-amber-500/50 bg-amber-500/10 text-amber-200'
+                }`}
+              >
+                <option value="">選擇…</option>
+                {LANDS.map((land) => (
+                  <option key={land.id} value={land.id}>{land.name}</option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
+
+      {choices.map((c) => (
+        <ChoiceBlock key={c.key} choice={c} />
+      ))}
+    </div>
+  );
+}
+
+function ChoiceBlock({ choice }: { choice: SpellChoiceState }) {
+  const setChoice = useBuildStore((s) => s.setChoice);
+  const [query, setQuery] = useState('');
+  const big = choice.options.length > 24;
+  const q = query.trim().toLowerCase();
+  const options = byLevel(choice.options).filter(
+    (s) =>
+      choice.selected.includes(s.id) ||
+      !big ||
+      (q && (s.name.toLowerCase().includes(q) || s.nameEn.toLowerCase().includes(q))),
+  );
+  const full = choice.selected.length >= choice.count;
+
+  const toggle = (id: string) => {
+    const next = choice.selected.includes(id)
+      ? choice.selected.filter((x) => x !== id)
+      : [...choice.selected, id];
+    setChoice(choice.key, next);
+  };
+
+  return (
+    <div className="rounded-md border border-zinc-800 px-2.5 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="text-zinc-300">
+          {choice.label}・<Counter label="已選" n={choice.selected.length} max={choice.count} />
+        </span>
+        {big && (
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜尋任何職業的法術…"
+            className="w-44 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
+          />
+        )}
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-1">
+        {options.map((s) => {
+          const on = choice.selected.includes(s.id);
+          const disabled = !on && full;
+          return (
+            <button
+              key={s.id}
+              onClick={() => toggle(s.id)}
+              disabled={disabled}
+              title={spellTitle(s)}
+              className={`rounded-md px-2 py-1 text-xs ${
+                on
+                  ? 'bg-amber-500/25 text-amber-200'
+                  : disabled
+                    ? 'cursor-not-allowed bg-zinc-800/40 text-zinc-600'
+                    : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+              }`}
+            >
+              <span className="text-zinc-500">{levelLabel(s.level)}</span> {s.name}
+            </button>
+          );
+        })}
+        {big && !q && choice.selected.length === 0 && (
+          <span className="text-xs text-zinc-600">輸入關鍵字搜尋可選的法術。</span>
+        )}
       </div>
     </div>
   );

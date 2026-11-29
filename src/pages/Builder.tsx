@@ -30,7 +30,7 @@ export default function Builder() {
   const ch = useMemo(
     () => deriveCharacter(build),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [build.raceId, build.subraceId, build.backgroundId, build.abilities, build.bonus2, build.bonus1, build.skillIds, build.levels, build.spellPicks],
+    [build.raceId, build.subraceId, build.backgroundId, build.abilities, build.bonus2, build.bonus1, build.skillIds, build.levels, build.spellPicks, build.subclassChoices],
   );
 
   const share = async () => {

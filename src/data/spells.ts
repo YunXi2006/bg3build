@@ -28,6 +28,8 @@ export const SPELLS: SpellDef[] = [
   { id: 'thorn-whip', name: '荊棘之鞭', nameEn: 'Thorn Whip', level: 0, school: '變化', action: 'action', concentration: false, attack: 'melee', damage: { dice: '1d6', type: '穿刺' }, classes: ['druid'], desc: '荊棘鞭抽打目標並將其拉近 3 公尺。' },
   { id: 'true-strike', name: '克敵機先', nameEn: 'True Strike', level: 0, school: '預言', action: 'action', concentration: true, attack: 'none', classes: ['bard', 'sorcerer', 'warlock', 'wizard'], desc: '洞悉敵人防禦，下一次攻擊獲得優勢。' },
   { id: 'vicious-mockery', name: '惡毒嘲笑', nameEn: 'Vicious Mockery', level: 0, school: '惑控', action: 'action', concentration: false, attack: 'save', save: 'WIS', damage: { dice: '1d4', type: '靈能' }, classes: ['bard'], desc: '尖酸嘲諷造成靈能傷害，並使目標下次攻擊具劣勢。' },
+  { id: 'bursting-sinew', name: '爆裂筋腱', nameEn: 'Bursting Sinew', level: 0, school: '死靈', action: 'action', concentration: false, attack: 'save', save: 'DEX', damage: { dice: '1d10', type: '穿刺' }, classes: ['cleric', 'sorcerer', 'wizard'], desc: '引爆一具新鮮屍體，對周圍 3 公尺內的生物造成穿刺傷害（豁免成功則無傷）。' },
+  { id: 'toll-the-dead', name: '亡者喪鐘', nameEn: 'Toll the Dead', level: 0, school: '死靈', action: 'action', concentration: false, attack: 'save', save: 'WIS', damage: { dice: '1d12', type: '黯蝕' }, classes: ['cleric', 'warlock', 'wizard'], desc: '敲響喪鐘造成黯蝕傷害；目標生命值全滿時改為 1d8（此處以已受傷計算）。' },
 
   // ===== 1 環 =====
   { id: 'armour-of-agathys', name: '阿迦西斯之甲', nameEn: 'Armour of Agathys', level: 1, school: '防護', action: 'action', concentration: false, attack: 'none', damage: { dice: '5', type: '冷凍', upcastDice: '5' }, classes: ['warlock'], desc: '獲得 5 點臨時生命值；近戰攻擊你的敵人受到 5 點冷凍傷害。升環各 +5。' },
@@ -79,6 +81,8 @@ export const SPELLS: SpellDef[] = [
   { id: 'thunderwave', name: '雷鳴波', nameEn: 'Thunderwave', level: 1, school: '塑能', action: 'action', concentration: false, attack: 'save', save: 'CON', halfOnSave: true, damage: { dice: '2d8', type: '雷鳴', upcastDice: '1d8' }, classes: ['bard', 'druid', 'sorcerer', 'wizard'], desc: '雷鳴衝擊波將周圍敵人擊退。' },
   { id: 'witch-bolt', name: '巫術箭', nameEn: 'Witch Bolt', level: 1, school: '塑能', action: 'action', concentration: true, attack: 'ranged', damage: { dice: '1d12', type: '閃電', upcastDice: '1d12' }, classes: ['sorcerer', 'warlock', 'wizard'], desc: '閃電鎖定目標，之後每回合可再次引發傷害。' },
   { id: 'wrathful-smite', name: '忿怒重擊', nameEn: 'Wrathful Smite', level: 1, school: '塑能', action: 'bonus', concentration: true, attack: 'none', damage: { dice: '1d6', type: '靈能' }, classes: ['paladin'], desc: '下一次近戰命中額外造成 1d6 靈能傷害並使目標恐懼。' },
+  { id: 'animal-friendship', name: '動物友誼', nameEn: 'Animal Friendship', level: 1, school: '惑控', action: 'action', concentration: false, attack: 'save', save: 'WIS', classes: ['bard', 'druid', 'ranger'], desc: '魅惑一隻野獸使其不攻擊你，你或隊友傷害牠時解除。升環可多指定目標。' },
+  { id: 'compelled-duel', name: '強迫決鬥', nameEn: 'Compelled Duel', level: 1, school: '惑控', action: 'bonus', concentration: true, attack: 'save', save: 'WIS', classes: ['paladin'], desc: '迫使敵人與你決鬥，攻擊你以外的目標時具劣勢。' },
 
   // ===== 2 環 =====
   { id: 'aid', name: '援助術', nameEn: 'Aid', level: 2, school: '防護', action: 'action', concentration: false, attack: 'none', classes: ['cleric', 'paladin'], desc: '全隊生命值上限與當前生命值 +5。升環 +5。' },
@@ -119,6 +123,7 @@ export const SPELLS: SpellDef[] = [
   { id: 'spike-growth', name: '尖刺滋生', nameEn: 'Spike Growth', level: 2, school: '變化', action: 'action', concentration: true, attack: 'none', damage: { dice: '2d4', type: '穿刺' }, classes: ['druid', 'ranger'], desc: '地面長滿尖刺成為困難地形，每移動 1.5 公尺受 2d4 穿刺傷害。' },
   { id: 'spiritual-weapon', name: '靈體武器', nameEn: 'Spiritual Weapon', level: 2, school: '塑能', action: 'bonus', concentration: false, attack: 'none', damage: { dice: '1d8', type: '力場', upcastDice: '1d8' }, classes: ['cleric'], desc: '召喚漂浮的靈體武器，每回合可用附贈動作攻擊（1d8 + 施法屬性調整值）。' },
   { id: 'web', name: '蛛網術', nameEn: 'Web', level: 2, school: '咒法', action: 'action', concentration: true, attack: 'save', save: 'DEX', classes: ['sorcerer', 'wizard'], desc: '黏稠蛛網束縛範圍內的生物，可被火點燃。' },
+  { id: 'warding-bond', name: '守護聯結', nameEn: 'Warding Bond', level: 2, school: '防護', action: 'action', concentration: false, attack: 'none', classes: ['cleric'], desc: '目標獲得所有傷害抗性、AC 與豁免 +1；目標每次受傷，你也承受同等傷害（持續至長休）。' },
 
   // ===== 3 環 =====
   { id: 'animate-dead', name: '操縱死屍', nameEn: 'Animate Dead', level: 3, school: '死靈', action: 'action', concentration: false, attack: 'none', classes: ['cleric', 'wizard'], desc: '從屍體喚起殭屍或骷髏為你作戰。' },
@@ -152,6 +157,7 @@ export const SPELLS: SpellDef[] = [
   { id: 'spirit-guardians', name: '靈體守衛', nameEn: 'Spirit Guardians', level: 3, school: '咒法', action: 'action', concentration: true, attack: 'save', save: 'WIS', halfOnSave: true, damage: { dice: '3d8', type: '光耀', upcastDice: '1d8' }, classes: ['cleric'], desc: '守護之靈環繞周身，踏入的敵人減速並受光耀（或黯蝕）傷害。' },
   { id: 'stinking-cloud', name: '臭雲術', nameEn: 'Stinking Cloud', level: 3, school: '咒法', action: 'action', concentration: true, attack: 'none', classes: ['bard', 'sorcerer', 'wizard'], desc: '惡臭毒雲使其中的生物作嘔，無法行動。' },
   { id: 'vampiric-touch', name: '吸血鬼之觸', nameEn: 'Vampiric Touch', level: 3, school: '死靈', action: 'action', concentration: true, attack: 'melee', damage: { dice: '3d6', type: '黯蝕', upcastDice: '1d6' }, classes: ['warlock', 'wizard'], desc: '汲取目標生命，回復造成傷害一半的生命值。' },
+  { id: 'elemental-weapon', name: '元素武器', nameEn: 'Elemental Weapon', level: 3, school: '變化', action: 'action', concentration: true, attack: 'none', damage: { dice: '1d4', type: '任選元素' }, classes: ['paladin'], desc: '武器附上所選元素：命中 +1，每次命中額外造成 1d4 元素傷害（5 環以上命中加值再 +1）。' },
 
   // ===== 4 環 =====
   { id: 'banishment', name: '放逐術', nameEn: 'Banishment', level: 4, school: '防護', action: 'action', concentration: true, attack: 'save', save: 'CHA', classes: ['cleric', 'paladin', 'sorcerer', 'warlock', 'wizard'], desc: '將目標放逐至異位面，暫時移出戰場。' },
@@ -174,6 +180,7 @@ export const SPELLS: SpellDef[] = [
   { id: 'staggering-smite', name: '蹣跚重擊', nameEn: 'Staggering Smite', level: 4, school: '塑能', action: 'bonus', concentration: true, attack: 'none', damage: { dice: '4d6', type: '靈能' }, classes: ['paladin'], desc: '下一次近戰命中額外造成 4d6 靈能傷害，使目標攻擊與檢定具劣勢。' },
   { id: 'stoneskin', name: '石膚術', nameEn: 'Stoneskin', level: 4, school: '防護', action: 'action', concentration: true, attack: 'none', classes: ['druid', 'ranger', 'sorcerer', 'wizard'], desc: '皮膚硬如岩石，獲得非魔法鈍擊、穿刺、揮砍傷害抗性。' },
   { id: 'wall-of-fire', name: '火牆術', nameEn: 'Wall of Fire', level: 4, school: '塑能', action: 'action', concentration: true, attack: 'save', save: 'DEX', halfOnSave: true, damage: { dice: '5d8', type: '火焰', upcastDice: '1d8' }, classes: ['druid', 'sorcerer', 'wizard'], desc: '豎起燃燒的火牆，穿越或停留其中的生物被灼燒。' },
+  { id: 'grasping-vine', name: '擒拿藤蔓', nameEn: 'Grasping Vine', level: 4, school: '咒法', action: 'bonus', concentration: false, attack: 'none', classes: ['druid'], desc: '召喚藤蔓將敵人拉近 9 公尺，周圍 3 公尺成為困難地形並可能纏繞其中的生物（力量豁免）。' },
 
   // ===== 5 環 =====
   { id: 'banishing-smite', name: '放逐重擊', nameEn: 'Banishing Smite', level: 5, school: '防護', action: 'bonus', concentration: true, attack: 'none', damage: { dice: '5d10', type: '力場' }, classes: ['paladin'], desc: '下一次近戰命中額外造成 5d10 力場傷害，生命值低的目標直接被放逐。' },

@@ -20,6 +20,32 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
     [ch.classLevels],
   );
 
+  // 每個職業：已選法術＋子職業常備法術
+  const spellLists = useMemo(() => {
+    const classIds = [
+      ...new Set([
+        ...ch.knownSpells.map((k) => k.classId),
+        ...ch.grantedSpells.filter((g) => g.kind === 'always').map((g) => g.classId),
+      ]),
+    ];
+    return classIds
+      .map((classId) => {
+        const k = ch.knownSpells.find((x) => x.classId === classId);
+        const granted = ch.grantedSpells
+          .filter((g) => g.classId === classId && g.kind === 'always')
+          .flatMap((g) => g.spellIds);
+        const picked = k ? [...k.cantrips, ...k.spells] : [];
+        const ids = [
+          ...granted.map((id) => ({ id, granted: true })),
+          ...picked.filter((id) => !granted.includes(id)).map((id) => ({ id, granted: false })),
+        ]
+          .filter((x) => SPELL_MAP[x.id])
+          .sort((a, b) => SPELL_MAP[a.id].level - SPELL_MAP[b.id].level);
+        return { classId, name: k?.className ?? CLASS_MAP[classId]?.name ?? classId, ids };
+      })
+      .filter((e) => e.ids.length > 0);
+  }, [ch.knownSpells, ch.grantedSpells]);
+
   const grouped = useMemo(() => {
     const map = new Map<string, typeof ch.features>();
     for (const f of ch.features) {
@@ -71,7 +97,7 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
       </div>
 
       {/* 施法 */}
-      {(ch.spellcasting.length > 0 || ch.pactSlots) && (
+      {(ch.spellcasting.length > 0 || ch.pactSlots || spellLists.length > 0) && (
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
           <div className="mb-2 text-sm font-semibold text-zinc-100">施法</div>
           {ch.spellcasting.map((sc) => (
@@ -100,31 +126,33 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
               </span>
             </div>
           )}
-          {ch.knownSpells.map((k) => {
-            const ids = [...k.cantrips, ...k.spells]
-              .filter((id) => SPELL_MAP[id])
-              .sort((a, b) => SPELL_MAP[a].level - SPELL_MAP[b].level);
-            if (ids.length === 0) return null;
-            return (
-              <div key={k.classId} className="mt-3">
-                <div className="mb-1 text-[11px] text-zinc-500">{k.className}的法術</div>
-                <div className="flex flex-wrap gap-1">
-                  {ids.map((id) => {
-                    const s = SPELL_MAP[id];
-                    return (
-                      <span
-                        key={id}
-                        title={s.desc}
-                        className="cursor-help rounded bg-zinc-800 px-1.5 py-0.5 text-xs text-zinc-300"
-                      >
-                        <span className="text-zinc-500">{s.level === 0 ? '戲' : s.level}</span> {s.name}
-                      </span>
-                    );
-                  })}
-                </div>
+          {spellLists.map((entry) => (
+            <div key={entry.classId} className="mt-3">
+              <div className="mb-1 text-[11px] text-zinc-500">{entry.name}的法術</div>
+              <div className="flex flex-wrap gap-1">
+                {entry.ids.map(({ id, granted }) => {
+                  const s = SPELL_MAP[id];
+                  return (
+                    <span
+                      key={id}
+                      title={granted ? `${s.desc}（子職業常備）` : s.desc}
+                      className={`cursor-help rounded px-1.5 py-0.5 text-xs ${
+                        granted
+                          ? 'border border-amber-500/30 text-amber-200'
+                          : 'bg-zinc-800 text-zinc-300'
+                      }`}
+                    >
+                      <span className="text-zinc-500">{s.level === 0 ? '戲' : s.level}</span> {s.name}
+                      {granted && <span className="ml-0.5 text-amber-400/70">★</span>}
+                    </span>
+                  );
+                })}
               </div>
-            );
-          })}
+            </div>
+          ))}
+          {spellLists.some((e) => e.ids.some((x) => x.granted)) && (
+            <div className="mt-2 text-[11px] text-zinc-600">★ = 子職業常備法術（不佔名額）</div>
+          )}
         </div>
       )}
 

@@ -110,7 +110,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   // 已選的傷害法術排前面，其次是可用法術表中的其他傷害法術
   const { pickedDamage, otherDamage } = useMemo(() => {
     const isDamage = (s: SpellDef) => !!s.damage && s.damage.type !== '治療';
-    const pickedIds = new Set(ch.knownSpells.flatMap((k) => [...k.cantrips, ...k.spells]));
+    const pickedIds = new Set(Object.keys(ch.spellStats));
     const lists = ch.spellcasting.map((s) => s.listClassId);
     const all = SPELLS.filter(isDamage);
     return {
@@ -119,7 +119,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         (s) => !pickedIds.has(s.id) && (lists.length === 0 || s.classes.some((c) => lists.includes(c))),
       ),
     };
-  }, [ch.knownSpells, ch.spellcasting]);
+  }, [ch.spellStats, ch.spellcasting]);
 
   const spell =
     pickedDamage.find((s) => s.id === spellId) ??
@@ -143,7 +143,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
   const spellResult = useMemo(() => {
     if (!spell || ch.totalLevel === 0) return null;
-    const sc = ch.spellcasting.find((s) => spell.classes.includes(s.listClassId)) ?? spellcaster;
+    const sc =
+      ch.spellStats[spell.id] ??
+      ch.spellcasting.find((s) => spell.classes.includes(s.listClassId)) ??
+      spellcaster;
     const dc = sc?.dc ?? 8 + ch.profBonus;
     const atk = sc?.attackBonus ?? ch.profBonus;
     const slot = spell.level === 0 ? 0 : effSlot;
@@ -294,7 +297,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           <div className="flex flex-wrap gap-2">
             <select value={spell?.id} onChange={(e) => { setSpellId(e.target.value); setSlotLevel(SPELL_MAP[e.target.value]?.level ?? 0); }} className="max-w-56 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
               {pickedDamage.length > 0 && (
-                <optgroup label="已選法術">
+                <optgroup label="已選／常備法術">
                   {pickedDamage.map((s) => <SpellOption key={s.id} s={s} />)}
                 </optgroup>
               )}

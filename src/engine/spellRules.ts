@@ -62,7 +62,8 @@ const CANTRIPS: Record<string, [number, number][]> = {
 
 /** 已知法術數（索引 = 職業等級-1） */
 const KNOWN: Record<string, number[]> = {
-  bard: [4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 15],
+  // 10 級的兩個魔法祕密另列為選擇（見 subclassSpells），不算在此
+  bard: [4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 13],
   sorcerer: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12],
   warlock: [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11],
   ranger: [0, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7],

@@ -32,6 +32,8 @@ export interface BuildState {
   levels: LevelChoice[];
   /** 各施法職業選的戲法與法術（key = classId） */
   spellPicks: Record<string, SpellPick>;
+  /** 子職業選擇（死亡領域戲法、魔法祕密、大地類型…），key 見 engine/grants */
+  subclassChoices: Record<string, string[]>;
 
   setRace: (raceId?: string, subraceId?: string) => void;
   setSubrace: (subraceId?: string) => void;
@@ -44,6 +46,7 @@ export interface BuildState {
   removeLastLevel: () => void;
   updateLevel: (index: number, patch: Partial<LevelChoice>) => void;
   toggleSpell: (classId: string, kind: keyof SpellPick, spellId: string) => void;
+  setChoice: (key: string, values: string[]) => void;
   /** 由分享連結載入完整 Build */
   load: (s: {
     raceId?: string; subraceId?: string; backgroundId?: string;
@@ -51,6 +54,7 @@ export interface BuildState {
     bonus2?: AbilityKey; bonus1?: AbilityKey;
     skillIds: string[]; levels: LevelChoice[];
     spellPicks?: Record<string, SpellPick>;
+    subclassChoices?: Record<string, string[]>;
   }) => void;
   reset: () => void;
 }
@@ -77,6 +81,7 @@ export const useBuildStore = create<BuildState>()(
       skillIds: [],
       levels: [],
       spellPicks: {},
+      subclassChoices: {},
 
       setRace: (raceId, subraceId) => set({ raceId, subraceId }),
       setSubrace: (subraceId) => set({ subraceId }),
@@ -114,9 +119,12 @@ export const useBuildStore = create<BuildState>()(
             : [...list, spellId];
           return { spellPicks: { ...s.spellPicks, [classId]: { ...cur, [kind]: nextList } } };
         }),
+      setChoice: (key, values) =>
+        set((s) => ({ subclassChoices: { ...s.subclassChoices, [key]: values } })),
       load: (s) =>
         set({
           spellPicks: s.spellPicks ?? {},
+          subclassChoices: s.subclassChoices ?? {},
           raceId: s.raceId,
           subraceId: s.subraceId,
           backgroundId: s.backgroundId,
@@ -137,6 +145,7 @@ export const useBuildStore = create<BuildState>()(
           skillIds: [],
           levels: [],
           spellPicks: {},
+          subclassChoices: {},
         }),
     }),
     { name: 'bg3build' },

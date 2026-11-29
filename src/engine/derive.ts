@@ -10,6 +10,12 @@ import { FEAT_MAP } from '../data/feats';
 import { SPELL_MAP } from '../data/spells';
 import { getCasters, effectiveCasterType, type CasterInfo } from './spellRules';
 import {
+  deriveGrants,
+  type GrantedSpellGroup,
+  type SpellChoiceState,
+  type LandChoiceState,
+} from './grants';
+import {
   FULL_CASTER_SLOTS,
   HALF_CASTER_SLOTS,
   THIRD_CASTER_SLOTS,
@@ -52,6 +58,12 @@ export interface DerivedCharacter {
   casters: CasterInfo[];
   /** 目前生效的已選法術（已排除超出環位上限或不屬於該法術表的） */
   knownSpells: { classId: string; className: string; cantrips: string[]; spells: string[] }[];
+  /** 子職業等來源賦予的法術（常備或擴充法術表） */
+  grantedSpells: GrantedSpellGroup[];
+  spellChoices: SpellChoiceState[];
+  landChoices: LandChoiceState[];
+  /** 每個可施放法術（已選＋常備）的豁免 DC 與法術攻擊加值 */
+  spellStats: Record<string, { dc: number; attackBonus: number }>;
   /** 共用法術位（多職業合算），索引 = 環位-1 */
   sharedSlots: number[];
   pactSlots?: { slots: number; slotLevel: number };
@@ -238,17 +250,42 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     attackBonus: profBonus + mods[c.ability],
   }));
 
+  // ---- 子職業賦予的法術 ----
+  const grants = deriveGrants(classLevels, build.subclassChoices ?? {});
+  for (const ch of grants.spellChoices) {
+    if (ch.selected.length > ch.count) {
+      warnings.push(`${ch.label}：選了 ${ch.selected.length} 個，上限 ${ch.count} 個。`);
+    }
+  }
+  const grantedOf = (classId: string, kind: 'always' | 'expanded') =>
+    new Set(
+      grants.groups
+        .filter((g) => g.classId === classId && g.kind === kind)
+        .flatMap((g) => g.spellIds),
+    );
+
   // ---- 已選法術驗證 ----
   const knownSpells = casters.map((c) => {
     const picks = build.spellPicks?.[c.classId] ?? { cantrips: [], spells: [] };
+    const always = grantedOf(c.classId, 'always');
+    const expanded = grantedOf(c.classId, 'expanded');
     const valid = (id: string, cantrip: boolean) => {
       const s = SPELL_MAP[id];
-      if (!s || !s.classes.includes(c.listClassId)) return false;
+      if (!s || !(s.classes.includes(c.listClassId) || expanded.has(id))) return false;
       return cantrip ? s.level === 0 : s.level >= 1 && s.level <= c.maxSpellLevel;
     };
-    const cantrips = picks.cantrips.filter((id) => valid(id, true));
-    const spells = picks.spells.filter((id) => valid(id, false));
-    const inactive = picks.cantrips.length - cantrips.length + picks.spells.length - spells.length;
+    // 已是常備法術的就不佔選擇名額
+    const cantrips = picks.cantrips.filter((id) => !always.has(id) && valid(id, true));
+    const spells = picks.spells.filter((id) => !always.has(id) && valid(id, false));
+    const rest = [...picks.cantrips, ...picks.spells].filter((id) => !always.has(id));
+    const offList = rest.filter((id) => {
+      const s = SPELL_MAP[id];
+      return !s || !(s.classes.includes(c.listClassId) || expanded.has(id));
+    }).length;
+    const inactive = rest.length - cantrips.length - spells.length - offList;
+    if (offList > 0) {
+      warnings.push(`${c.className}：有 ${offList} 個已選法術不在目前可用的法術表中（例如更換了子職業），暫不生效。`);
+    }
     if (cantrips.length > c.cantrips) {
       warnings.push(`${c.className}：戲法選了 ${cantrips.length} 個，上限 ${c.cantrips} 個。`);
     }
@@ -260,6 +297,21 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     }
     return { classId: c.classId, className: c.className, cantrips, spells };
   });
+
+  // ---- 每個可施放法術的 DC／攻擊加值 ----
+  const spellStats: Record<string, { dc: number; attackBonus: number }> = {};
+  const statFor = (ability: AbilityKey) => ({
+    dc: 8 + profBonus + mods[ability],
+    attackBonus: profBonus + mods[ability],
+  });
+  for (const g of grants.groups) {
+    if (g.kind !== 'always') continue;
+    for (const id of g.spellIds) spellStats[id] ??= statFor(g.ability);
+  }
+  for (const k of knownSpells) {
+    const c = casters.find((x) => x.classId === k.classId)!;
+    for (const id of [...k.cantrips, ...k.spells]) spellStats[id] ??= statFor(c.ability);
+  }
 
   // ---- 法術位（多職業合算規則）----
   let sharedSlots: number[] = [0, 0, 0, 0, 0, 0];
@@ -300,6 +352,10 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     spellcasting,
     casters,
     knownSpells,
+    grantedSpells: grants.groups,
+    spellChoices: grants.spellChoices,
+    landChoices: grants.landChoices,
+    spellStats,
     sharedSlots,
     pactSlots,
     warnings,
