@@ -11,6 +11,7 @@ import { SPELL_MAP } from '../data/spells';
 import { getCasters, effectiveCasterType, type CasterInfo } from './spellRules';
 import {
   deriveGrants,
+  deriveRaceGrants,
   type GrantedSpellGroup,
   type SpellChoiceState,
   type LandChoiceState,
@@ -62,8 +63,11 @@ export interface DerivedCharacter {
   grantedSpells: GrantedSpellGroup[];
   spellChoices: SpellChoiceState[];
   landChoices: LandChoiceState[];
-  /** 每個可施放法術（已選＋常備）的豁免 DC 與法術攻擊加值 */
-  spellStats: Record<string, { dc: number; attackBonus: number }>;
+  /**
+   * 每個可施放法術（已選＋常備＋種族）的豁免 DC 與法術攻擊加值；
+   * fixedLevel = 不消耗法術位、固定以此環位施放（只由種族取得時）
+   */
+  spellStats: Record<string, { dc: number; attackBonus: number; fixedLevel?: number }>;
   /** 共用法術位（多職業合算），索引 = 環位-1 */
   sharedSlots: number[];
   pactSlots?: { slots: number; slotLevel: number };
@@ -251,7 +255,13 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   }));
 
   // ---- 子職業賦予的法術 ----
-  const grants = deriveGrants(classLevels, build.subclassChoices ?? {});
+  const classGrants = deriveGrants(classLevels, build.subclassChoices ?? {});
+  const raceGrants = deriveRaceGrants(build.raceId, build.subraceId, totalLevel, build.subclassChoices ?? {});
+  const grants = {
+    groups: [...raceGrants.groups, ...classGrants.groups],
+    spellChoices: [...raceGrants.spellChoices, ...classGrants.spellChoices],
+    landChoices: classGrants.landChoices,
+  };
   for (const ch of grants.spellChoices) {
     if (ch.selected.length > ch.count) {
       warnings.push(`${ch.label}：選了 ${ch.selected.length} 個，上限 ${ch.count} 個。`);
@@ -299,18 +309,27 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   });
 
   // ---- 每個可施放法術的 DC／攻擊加值 ----
-  const spellStats: Record<string, { dc: number; attackBonus: number }> = {};
+  const spellStats: DerivedCharacter['spellStats'] = {};
   const statFor = (ability: AbilityKey) => ({
     dc: 8 + profBonus + mods[ability],
     attackBonus: profBonus + mods[ability],
   });
-  for (const g of grants.groups) {
+  // 職業來源優先（可用法術位升環），種族來源最後補上
+  for (const g of classGrants.groups) {
     if (g.kind !== 'always') continue;
     for (const id of g.spellIds) spellStats[id] ??= statFor(g.ability);
   }
   for (const k of knownSpells) {
     const c = casters.find((x) => x.classId === k.classId)!;
     for (const id of [...k.cantrips, ...k.spells]) spellStats[id] ??= statFor(c.ability);
+  }
+  for (const g of raceGrants.groups) {
+    for (const id of g.spellIds) {
+      spellStats[id] ??= {
+        ...statFor(g.abilityOverride?.[id] ?? g.ability),
+        fixedLevel: g.castLevels?.[id],
+      };
+    }
   }
 
   // ---- 法術位（多職業合算規則）----

@@ -4,6 +4,7 @@ import { ABILITY_NAMES, type AbilityKey } from '../types';
 import { CLASS_MAP } from '../data/classes';
 import { SKILL_MAP } from '../data/skills';
 import { SPELL_MAP } from '../data/spells';
+import { RACE_SOURCE } from '../engine/grants';
 
 const ABILITY_ORDER: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
@@ -41,7 +42,9 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
         ]
           .filter((x) => SPELL_MAP[x.id])
           .sort((a, b) => SPELL_MAP[a.id].level - SPELL_MAP[b.id].level);
-        return { classId, name: k?.className ?? CLASS_MAP[classId]?.name ?? classId, ids };
+        const name =
+          k?.className ?? (classId === RACE_SOURCE ? '種族' : CLASS_MAP[classId]?.name ?? classId);
+        return { classId, name, ids };
       })
       .filter((e) => e.ids.length > 0);
   }, [ch.knownSpells, ch.grantedSpells]);
@@ -135,7 +138,7 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
                   return (
                     <span
                       key={id}
-                      title={granted ? `${s.desc}（子職業常備）` : s.desc}
+                      title={granted ? `${s.desc}（${entry.classId === RACE_SOURCE ? '種族法術' : '子職業常備'}）` : s.desc}
                       className={`cursor-help rounded px-1.5 py-0.5 text-xs ${
                         granted
                           ? 'border border-amber-500/30 text-amber-200'
@@ -151,7 +154,7 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
             </div>
           ))}
           {spellLists.some((e) => e.ids.some((x) => x.granted)) && (
-            <div className="mt-2 text-[11px] text-zinc-600">★ = 子職業常備法術（不佔名額）</div>
+            <div className="mt-2 text-[11px] text-zinc-600">★ = 種族或子職業給予的法術（不佔名額）</div>
           )}
         </div>
       )}

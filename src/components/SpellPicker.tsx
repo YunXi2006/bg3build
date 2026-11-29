@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import type { DerivedCharacter } from '../engine/derive';
 import type { CasterInfo } from '../engine/spellRules';
-import type { GrantedSpellGroup, LandChoiceState, SpellChoiceState } from '../engine/grants';
+import {
+  RACE_SOURCE,
+  type GrantedSpellGroup,
+  type LandChoiceState,
+  type SpellChoiceState,
+} from '../engine/grants';
+import { RACE_MAP } from '../data/races';
 import { useBuildStore, type SpellPick } from '../store/build';
 import { SPELLS, SPELL_MAP } from '../data/spells';
 import { CLASS_MAP } from '../data/classes';
@@ -29,9 +35,13 @@ export default function SpellPicker({ ch }: { ch: DerivedCharacter }) {
       ...ch.grantedSpells.map((g) => g.classId),
       ...ch.spellChoices.map((c) => c.classId),
     ]),
-  ].filter((id) => !casterIds.has(id));
+  ].filter((id) => !casterIds.has(id) && id !== RACE_SOURCE);
+  const race = useBuildStore((s) => (s.raceId ? RACE_MAP[s.raceId] : undefined));
+  const raceGroups = ch.grantedSpells.filter((g) => g.classId === RACE_SOURCE);
+  const raceChoices = ch.spellChoices.filter((c) => c.classId === RACE_SOURCE);
+  const hasRace = raceGroups.length > 0 || raceChoices.length > 0;
 
-  if (ch.casters.length === 0 && extraIds.length === 0) return null;
+  if (ch.casters.length === 0 && extraIds.length === 0 && !hasRace) return null;
 
   const forClass = (classId: string) => ({
     groups: ch.grantedSpells.filter((g) => g.classId === classId),
@@ -44,6 +54,13 @@ export default function SpellPicker({ ch }: { ch: DerivedCharacter }) {
       <h2 className="text-lg font-semibold text-zinc-100">5. 法術選擇</h2>
       <p className="mb-3 mt-0.5 text-xs text-zinc-600">點擊法術加入或移除，滑鼠移到法術上可看說明。</p>
       <div className="space-y-4">
+        {hasRace && (
+          <div className="rounded-lg border border-zinc-800/70 bg-zinc-900/50 p-3">
+            <span className="font-semibold text-amber-200">種族：{race?.name}</span>
+            <span className="ml-2 text-xs text-zinc-500">依角色總等級解鎖，不消耗法術位</span>
+            <GrantBlocks groups={raceGroups} choices={raceChoices} lands={[]} />
+          </div>
+        )}
         {ch.casters.map((c) => (
           <CasterCard
             key={c.classId}
@@ -242,7 +259,9 @@ function GrantBlocks({ groups, choices, lands }: GrantProps) {
         return (
           <div key={g.source} className="rounded-md bg-amber-500/5 px-2.5 py-2">
             <div className="text-xs text-amber-300/90">
-              {g.source}・常備法術（不佔名額，以{ABILITY_NAMES[g.ability]}施放）
+              {g.classId === RACE_SOURCE
+                ? `${g.source}・種族法術（以${ABILITY_NAMES[g.ability]}施放）`
+                : `${g.source}・常備法術（不佔名額，以${ABILITY_NAMES[g.ability]}施放）`}
             </div>
             {spells.length > 0 ? (
               <div className="mt-1 flex flex-wrap gap-1">
@@ -252,7 +271,10 @@ function GrantBlocks({ groups, choices, lands }: GrantProps) {
                     title={spellTitle(s)}
                     className="cursor-help rounded border border-amber-500/30 px-1.5 py-0.5 text-xs text-amber-200"
                   >
-                    <span className="text-amber-400/60">{levelLabel(s.level)}</span> {s.name}
+                    <span className="text-amber-400/60">
+                      {levelLabel(g.castLevels?.[s.id] ?? s.level)}
+                    </span>{' '}
+                    {s.name}
                   </span>
                 ))}
               </div>

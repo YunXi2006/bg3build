@@ -129,17 +129,21 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const spellcaster = ch.spellcasting[0];
 
   // 只能以目前擁有法術位的環位施放
+  const fixedLevel = spell ? ch.spellStats[spell.id]?.fixedLevel : undefined;
   const slotOptions = useMemo(() => {
     if (!spell || spell.level === 0) return [];
+    if (fixedLevel) return [fixedLevel];
     const owned = [1, 2, 3, 4, 5, 6].filter(
       (n) => n >= spell.level && ((ch.sharedSlots[n - 1] ?? 0) > 0 || ch.pactSlots?.slotLevel === n),
     );
     return owned.length > 0 ? owned : [spell.level];
-  }, [spell, ch.sharedSlots, ch.pactSlots]);
+  }, [spell, fixedLevel, ch.sharedSlots, ch.pactSlots]);
   const wantedSlot = spell ? Math.max(slotLevel, spell.level) : 0;
   const effSlot = slotOptions.includes(wantedSlot) ? wantedSlot : slotOptions[0] ?? 0;
   const hasSlotForSpell =
-    !!spell && spell.level > 0 && ((ch.sharedSlots[effSlot - 1] ?? 0) > 0 || ch.pactSlots?.slotLevel === effSlot);
+    !!spell &&
+    spell.level > 0 &&
+    (!!fixedLevel || (ch.sharedSlots[effSlot - 1] ?? 0) > 0 || ch.pactSlots?.slotLevel === effSlot);
 
   const spellResult = useMemo(() => {
     if (!spell || ch.totalLevel === 0) return null;
@@ -310,7 +314,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             {spell && spell.level > 0 && (
               <select value={effSlot} onChange={(e) => setSlotLevel(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
                 {slotOptions.map((n) => (
-                  <option key={n} value={n}>以 {n} 環施放</option>
+                  <option key={n} value={n}>
+                    以 {n} 環施放{fixedLevel ? '（種族法術，不耗法術位）' : ''}
+                  </option>
                 ))}
               </select>
             )}

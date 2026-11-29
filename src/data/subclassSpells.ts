@@ -17,7 +17,14 @@ export interface SpellChoiceDef {
   /** 固定清單，或任何職業的法術（maxLevel 'class' = 該職業目前可習得的最高環位） */
   pool:
     | string[]
-    | { anyClass: true; minLevel: number; maxLevel: number | 'class'; excludeClass?: string };
+    | {
+        anyClass: true;
+        minLevel: number;
+        maxLevel: number | 'class';
+        excludeClass?: string;
+        /** 只限某職業的法術表 */
+        onlyClass?: string;
+      };
 }
 
 export interface SubclassSpellDef {

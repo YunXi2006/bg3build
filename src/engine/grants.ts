@@ -10,9 +10,14 @@ import {
   LAND_SPELLS,
   type SpellChoiceDef,
 } from '../data/subclassSpells';
+import { RACE_SPELLS } from '../data/raceSpells';
 import { effectiveCasterType, maxSpellLevelFor, type ClassLevelEntry } from './spellRules';
 
+/** 種族法術群組使用的 classId */
+export const RACE_SOURCE = 'race';
+
 export interface GrantedSpellGroup {
+  /** 來源職業，種族法術為 RACE_SOURCE */
   classId: string;
   source: string;
   ability: AbilityKey;
@@ -20,6 +25,9 @@ export interface GrantedSpellGroup {
   kind: 'always' | 'expanded';
   spellIds: string[];
   note?: string;
+  /** 不消耗法術位、固定環位施放的法術（種族法術） */
+  castLevels?: Record<string, number>;
+  abilityOverride?: Record<string, AbilityKey>;
 }
 
 export interface SpellChoiceState {
@@ -48,14 +56,63 @@ export interface DerivedGrants {
 
 function poolOf(choice: SpellChoiceDef, c: ClassLevelEntry): string[] {
   if (Array.isArray(choice.pool)) return choice.pool.filter((id) => SPELL_MAP[id]);
-  const { minLevel, maxLevel, excludeClass } = choice.pool;
+  const { minLevel, maxLevel, excludeClass, onlyClass } = choice.pool;
   const max = maxLevel === 'class' ? maxSpellLevelFor(effectiveCasterType(c), c.level) : maxLevel;
   return SPELLS.filter(
     (s) =>
       s.level >= minLevel &&
       s.level <= max &&
-      (!excludeClass || !s.classes.includes(excludeClass)),
+      (!excludeClass || !s.classes.includes(excludeClass)) &&
+      (!onlyClass || s.classes.includes(onlyClass)),
   ).map((s) => s.id);
+}
+
+/** 種族／子種族的法術，以角色總等級解鎖 */
+export function deriveRaceGrants(
+  raceId: string | undefined,
+  subraceId: string | undefined,
+  characterLevel: number,
+  choices: Record<string, string[]>,
+): DerivedGrants {
+  const groups: GrantedSpellGroup[] = [];
+  const spellChoices: SpellChoiceState[] = [];
+  const level = Math.max(1, characterLevel);
+
+  for (const key of [raceId, subraceId]) {
+    const def = key ? RACE_SPELLS[key] : undefined;
+    if (!def) continue;
+    const spellIds = def.grants.filter((s) => s.level <= level).flatMap((s) => s.spells);
+
+    for (const ch of def.choices ?? []) {
+      if (ch.level > level) continue;
+      const ck = `${RACE_SOURCE}:${ch.id}`;
+      const options = poolOf(ch, { classId: RACE_SOURCE, level });
+      const selected = (choices[ck] ?? []).filter((id) => options.includes(id));
+      spellChoices.push({
+        key: ck, classId: RACE_SOURCE, source: def.name, label: ch.label, count: ch.count, options, selected,
+      });
+      spellIds.push(...selected.slice(0, ch.count));
+    }
+
+    const ids = [...new Set(spellIds)].filter((id) => SPELL_MAP[id]);
+    const castLevels: Record<string, number> = {};
+    for (const id of ids) {
+      const s = SPELL_MAP[id];
+      if (s.level > 0) castLevels[id] = def.castLevels?.[id] ?? s.level;
+    }
+    groups.push({
+      classId: RACE_SOURCE,
+      source: def.name,
+      ability: def.ability,
+      kind: 'always',
+      spellIds: ids,
+      note: def.note,
+      castLevels,
+      abilityOverride: def.abilityOverride,
+    });
+  }
+
+  return { groups, spellChoices, landChoices: [] };
 }
 
 export function deriveGrants(
