@@ -8,6 +8,9 @@ import { weaponDpr, spellDpr, smiteDice, type AdvState, type SmiteMode } from '.
 import { WEAPONS, WEAPON_MAP } from '../data/weapons';
 import { SPELLS, SPELL_MAP } from '../data/spells';
 import type { SpellDef } from '../types';
+import { CONCENTRATION_BUFFS, SMITE_SPELLS, smiteSpellDice } from '../data/weaponBuffs';
+
+const fmtMod = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 type Mode = 'weapon' | 'spell';
 type FightingStyle = 'none' | 'archery' | 'duelling' | 'gwf' | 'twf';
@@ -25,7 +28,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [style, setStyle] = useState<FightingStyle>('none');
   const [useRage, setUseRage] = useState(false);
   const [usePowerAttack, setUsePowerAttack] = useState(false); // GWM / 神射手
-  const [useHex, setUseHex] = useState(false);
+  const [buffId, setBuffId] = useState('');
+  const [buffSlot, setBuffSlot] = useState(0);
+  const [smiteSpellId, setSmiteSpellId] = useState('');
+  const [smiteSpellSlot, setSmiteSpellSlot] = useState(0);
+  const [useChaWeapon, setUseChaWeapon] = useState(true);
   const [bonusAttacks, setBonusAttacks] = useState(0);
   const [smiteMode, setSmiteMode] = useState<SmiteMode | 'none'>('none');
   const [smiteSlot, setSmiteSlot] = useState(1);
@@ -62,6 +69,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       hasGwm: feats.includes('great-weapon-master'),
       hasSharpshooter: feats.includes('sharpshooter'),
       canAgonize: !!warlock && warlock.level >= 2,
+      // 妖巫之刃 1 級起、其他契術師 3 級契約武器：以魅力進行武器攻擊
+      chaWeapon: !!warlock && (warlock.subclassId === 'hexblade' || warlock.level >= 3),
+      hexblade: warlock?.subclassId === 'hexblade',
     };
   }, [ch, build]);
 
@@ -83,11 +93,50 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const smiteActive =
     detect.canSmite && smiteMode !== 'none' && smiteWeaponOk && effSmiteSlot !== undefined;
 
+  // ---- 法術增益（專注增益＋重擊法術）----
+  const knownSpell = (id: string) => id in ch.spellStats;
+  // 可施放的環位：種族固定環位、擁有的法術位；未習得（隊友施放）則任何環位
+  const castLevels = (id: string): number[] => {
+    const s = SPELL_MAP[id];
+    if (!s) return [];
+    const fixed = ch.spellStats[id]?.fixedLevel;
+    if (fixed) return [fixed];
+    const all = [1, 2, 3, 4, 5, 6].filter((n) => n >= s.level);
+    if (!knownSpell(id)) return all;
+    const owned = ownedSlotLevels.filter((n) => n >= s.level);
+    return owned.length > 0 ? owned : [s.level];
+  };
+  const buffDef = CONCENTRATION_BUFFS.find((b) => b.spellId === buffId);
+  const buffLevels = buffDef ? castLevels(buffDef.spellId) : [];
+  const effBuffSlot = buffLevels.includes(buffSlot) ? buffSlot : buffLevels[0] ?? 1;
+  const weaponOnlyBuff = !!buffDef && !['hex', 'hunters-mark'].includes(buffDef.spellId);
+  const buffActive = !!buffDef && !(weaponOnlyBuff && weaponId === 'unarmed');
+
+  const smiteSpellDef = SMITE_SPELLS.find((s) => s.spellId === smiteSpellId);
+  const smiteSpellLevels = smiteSpellDef ? castLevels(smiteSpellDef.spellId) : [];
+  const effSmiteSpellSlot = smiteSpellLevels.includes(smiteSpellSlot)
+    ? smiteSpellSlot
+    : smiteSpellLevels[0] ?? 1;
+  const smiteSpellProblem = !smiteSpellDef
+    ? ''
+    : weaponId === 'unarmed'
+      ? '重擊法術只能用在武器攻擊。'
+      : weapon?.ranged && !smiteSpellDef.ranged
+        ? '這個重擊法術只能用在近戰武器攻擊。'
+        : buffDef && smiteSpellDef.concentration
+          ? '專注增益與這個重擊法術都需要專注，同時只能維持一個，重擊法術不計入。'
+          : bonusAttacks > 0
+            ? '重擊法術要花附贈動作觸發，與附贈動作攻擊衝突，重擊法術不計入。'
+            : '';
+  const smiteSpellActive = !!smiteSpellDef && !smiteSpellProblem;
+
   /* ---------- 武器 DPR ---------- */
   const weaponResult = useMemo(() => {
     if (!weapon || ch.totalLevel === 0) return null;
-    const abilityMod =
-      weapon.ability === 'STR' ? ch.mods.STR
+    const chaWeapon = detect.chaWeapon && useChaWeapon && weaponId !== 'unarmed';
+    const abilityMod = chaWeapon
+      ? ch.mods.CHA
+      : weapon.ability === 'STR' ? ch.mods.STR
         : weapon.ability === 'DEX' ? ch.mods.DEX
           : Math.max(ch.mods.STR, ch.mods.DEX);
 
@@ -104,8 +153,16 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     if (powerAttackOk) atkBonus -= 5;
 
     const perHit: string[] = [];
-    if (useHex) perHit.push('1d6');
+    if (buffActive && buffDef) {
+      if (buffDef.dice) perHit.push(buffDef.dice);
+      atkBonus += buffDef.attack?.(effBuffSlot) ?? 0;
+      flat += buffDef.damage?.(effBuffSlot) ?? 0;
+    }
     if (detect.improvedSmite && !weapon.ranged) perHit.push('1d8');
+    const spellSmite =
+      smiteSpellActive && smiteSpellDef
+        ? smiteSpellDice(smiteSpellDef, SPELL_MAP[smiteSpellDef.spellId].level, effSmiteSpellSlot)
+        : undefined;
 
     const calc = (ac: number) =>
       weaponDpr({
@@ -124,10 +181,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         smite: smiteActive
           ? { mode: smiteMode as SmiteMode, dice: smiteDice(effSmiteSlot!, smiteVsUndead) }
           : undefined,
+        smiteSpellDice: spellSmite,
       });
 
-    return { atkBonus, calc, result: calc(targetAC), powerAttackOk };
-  }, [weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, useHex, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead]);
+    return { atkBonus, calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite };
+  }, [weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
   /* ---------- 法術 DPR ---------- */
   // 已選的傷害法術排前面，其次是可用法術表中的其他傷害法術
@@ -308,7 +366,75 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
                 disabled={!(weapon?.ranged ? detect.hasSharpshooter : detect.hasGwm && weapon?.heavy)}
               />
             )}
-            <Toggle checked={useHex} onChange={setUseHex} label="妖術／獵人印記 +1d6" />
+            {detect.chaWeapon && (
+              <Toggle
+                checked={useChaWeapon}
+                onChange={setUseChaWeapon}
+                label={`${detect.hexblade ? '妖巫武器' : '契約武器'}：以魅力攻擊（${fmtMod(ch.mods.CHA)}）`}
+              />
+            )}
+          </div>
+          <div className="space-y-1.5 rounded-md bg-sky-500/5 px-2 py-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sky-300/90">法術增益</span>
+              <select
+                value={buffId}
+                onChange={(e) => setBuffId(e.target.value)}
+                className="max-w-52 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200"
+              >
+                <option value="">無專注增益</option>
+                <BuffOptions ids={CONCENTRATION_BUFFS.map((b) => b.spellId)} known={knownSpell} />
+              </select>
+              {buffDef?.scales && (
+                <select
+                  value={effBuffSlot}
+                  onChange={(e) => setBuffSlot(Number(e.target.value))}
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200"
+                >
+                  {buffLevels.map((n) => <option key={n} value={n}>{n} 環</option>)}
+                </select>
+              )}
+              <select
+                value={smiteSpellId}
+                onChange={(e) => setSmiteSpellId(e.target.value)}
+                className="max-w-52 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200"
+              >
+                <option value="">無重擊法術</option>
+                <BuffOptions ids={SMITE_SPELLS.map((s) => s.spellId)} known={knownSpell} />
+              </select>
+              {smiteSpellDef?.upcast && (
+                <select
+                  value={effSmiteSpellSlot}
+                  onChange={(e) => setSmiteSpellSlot(Number(e.target.value))}
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200"
+                >
+                  {smiteSpellLevels.map((n) => <option key={n} value={n}>{n} 環</option>)}
+                </select>
+              )}
+            </div>
+            {buffDef && (
+              <div className="text-zinc-500">
+                {SPELL_MAP[buffDef.spellId]?.name}：
+                {[
+                  buffDef.dice && `每次命中 +${buffDef.dice}`,
+                  buffDef.attack && `命中 +${buffDef.attack(effBuffSlot)}`,
+                  buffDef.damage && `傷害 +${buffDef.damage(effBuffSlot)}`,
+                ].filter(Boolean).join('、')}
+                {buffDef.note && `（${buffDef.note}）`}
+                {!buffActive && <span className="text-red-300">；徒手攻擊不適用</span>}
+              </div>
+            )}
+            {smiteSpellDef && (
+              <div className={smiteSpellProblem ? 'text-red-300' : 'text-zinc-500'}>
+                {smiteSpellProblem || (
+                  <>
+                    {SPELL_MAP[smiteSpellDef.spellId]?.name}：每回合第一次命中 +{weaponResult.spellSmite}
+                    （附贈動作＋法術位），貢獻 <b className="text-zinc-300">{fmt1(weaponResult.result.smiteSpellDpr ?? 0)}</b>
+                    {smiteSpellDef.note && `；${smiteSpellDef.note}`}
+                  </>
+                )}
+              </div>
+            )}
           </div>
           {detect.canSmite && (
             <div className="space-y-1.5 rounded-md bg-amber-500/5 px-2 py-2">
@@ -461,6 +587,30 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         簡化模型：未計入裝備特效與戰技；偷襲與至聖斬以期望值近似。
       </p>
     </div>
+  );
+}
+
+/** 已習得的法術排前面，其餘列為「未習得（例如隊友施放）」 */
+function BuffOptions({ ids, known }: { ids: string[]; known: (id: string) => boolean }) {
+  const label = (id: string) => {
+    const s = SPELL_MAP[id];
+    return s ? `${s.level} 環・${s.name}` : id;
+  };
+  const mine = ids.filter(known);
+  const others = ids.filter((id) => !known(id));
+  return (
+    <>
+      {mine.length > 0 && (
+        <optgroup label="已習得">
+          {mine.map((id) => <option key={id} value={id}>{label(id)}</option>)}
+        </optgroup>
+      )}
+      {others.length > 0 && (
+        <optgroup label="未習得（例如隊友施放）">
+          {others.map((id) => <option key={id} value={id}>{label(id)}</option>)}
+        </optgroup>
+      )}
+    </>
   );
 }
 

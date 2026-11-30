@@ -58,6 +58,8 @@ export interface WeaponAttackInput {
   extraCritDies: number;
   /** 至聖斬 */
   smite?: SmiteInput;
+  /** 重擊法術：每回合一次、加在第一次命中（爆擊時骰數加倍） */
+  smiteSpellDice?: string;
 }
 
 /**
@@ -90,6 +92,8 @@ export interface DprBreakdown {
   smiteSlots?: number;
   /** 至聖斬貢獻的期望傷害 */
   smiteDpr?: number;
+  /** 重擊法術貢獻的期望傷害 */
+  smiteSpellDpr?: number;
 }
 
 export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
@@ -140,7 +144,17 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
     dpr += smiteDpr;
   }
 
-  return { dpr, pHit, pCrit, perAttack, note, smiteSlots, smiteDpr };
+  // 重擊法術：第一次命中觸發，命中若為爆擊則骰數加倍
+  let smiteSpellDpr: number | undefined;
+  if (input.smiteSpellDice && totalAttacks > 0) {
+    const avg = diceAvg(parseDice(input.smiteSpellDice));
+    const pAnyHit = 1 - Math.pow(1 - pHit, totalAttacks);
+    const critShare = pHit > 0 ? pCrit / pHit : 0;
+    smiteSpellDpr = pAnyHit * avg * (1 + critShare);
+    dpr += smiteSpellDpr;
+  }
+
+  return { dpr, pHit, pCrit, perAttack, note, smiteSlots, smiteDpr, smiteSpellDpr };
 }
 
 export interface SpellDprInput {
