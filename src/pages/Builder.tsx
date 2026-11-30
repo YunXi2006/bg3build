@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useBuildStore, pointsSpent, POINT_BUY_TOTAL, type LevelChoice } from '../store/build';
 import { encodeBuild, decodeBuild } from '../store/share';
-import { deriveCharacter, meetsMulticlassReq, featLevelsOf } from '../engine/derive';
+import { deriveCharacter, meetsMulticlassReq, featLevelsOf, type DerivedCharacter } from '../engine/derive';
+import { FAVOURED_ENEMIES } from '../engine/skills';
 import { RACES, RACE_MAP } from '../data/races';
 import { BACKGROUNDS } from '../data/backgrounds';
 import { CLASSES, CLASS_MAP } from '../data/classes';
@@ -71,8 +72,8 @@ export default function Builder() {
         <div className="space-y-6">
           <OriginSection />
           <AbilitySection />
-          <SkillSection />
           <LevelSection />
+          <SkillSection ch={ch} />
           <SpellPicker ch={ch} />
         </div>
         <div className="space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
@@ -201,41 +202,135 @@ function AbilitySection() {
   );
 }
 
-/* ---------- 首職業技能選擇 ---------- */
-function SkillSection() {
-  const { levels, skillIds, toggleSkill } = useBuildStore();
+/* ---------- 技能：首職業、種族、兼職、子職業、專長、專精 ---------- */
+function SkillSection({ ch }: { ch: DerivedCharacter }) {
+  const { levels, skillIds, toggleSkill, setChoice } = useBuildStore();
   const firstClass = levels[0] ? CLASS_MAP[levels[0].classId] : undefined;
-  if (!firstClass) return null;
-  const { count, from } = firstClass.skillChoices;
-  const chosen = skillIds.filter((s) => from.includes(s));
+  if (!firstClass && ch.skillChoices.length === 0) return null;
+
+  const entry = (id: string) => ch.skills.find((s) => s.id === id);
+  // 已由「其他來源」取得熟練：這一組的選項就不用再選
+  const takenElsewhere = (id: string, key: string) => {
+    const e = entry(id);
+    return !!e && e.proficient && e.sources.some((s) => s.key !== key);
+  };
 
   return (
     <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
-      <div className="mb-3 flex items-baseline justify-between">
-        <h2 className="text-lg font-semibold text-zinc-100">3. 職業技能（{firstClass.name}）</h2>
-        <span className={`text-sm ${chosen.length === count ? 'text-emerald-400' : 'text-zinc-400'}`}>
-          已選 {chosen.length} / {count}
+      <h2 className="text-lg font-semibold text-zinc-100">4. 技能</h2>
+      <p className="mb-3 mt-0.5 text-xs text-zinc-600">
+        灰色標示「已熟練」的技能已由其他來源取得；專精會讓該技能的熟練加值加倍。
+      </p>
+      <div className="space-y-3">
+        {firstClass && (
+          <SkillChips
+            title={`${firstClass.name}職業技能`}
+            count={firstClass.skillChoices.count}
+            options={firstClass.skillChoices.from}
+            selected={skillIds.filter((s) => firstClass.skillChoices.from.includes(s))}
+            onToggle={(sid) => toggleSkill(sid, firstClass.skillChoices.count)}
+            taken={(sid) => takenElsewhere(sid, 'class')}
+          />
+        )}
+        {ch.skillChoices.map((c) => (
+          <SkillChips
+            key={c.key}
+            title={c.label}
+            count={c.count}
+            options={c.options}
+            selected={c.selected}
+            expertise={c.kind !== 'proficiency'}
+            onToggle={(sid) =>
+              setChoice(
+                c.key,
+                c.selected.includes(sid) ? c.selected.filter((x) => x !== sid) : [...c.selected, sid],
+              )
+            }
+            taken={(sid) =>
+              c.kind === 'expertise' ? false : takenElsewhere(sid, c.key)
+            }
+          />
+        ))}
+        {ch.favouredEnemies.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-400">
+            {ch.favouredEnemies.map((fe) => (
+              <label key={fe.key} className="flex items-center gap-1">
+                宿敵（{fe.level} 級）
+                <select
+                  value={fe.selected ?? ''}
+                  onChange={(e) => setChoice(fe.key, e.target.value ? [e.target.value] : [])}
+                  className={`rounded-md border px-2 py-1 text-sm ${
+                    fe.selected
+                      ? 'border-zinc-700 bg-zinc-900 text-zinc-200'
+                      : 'border-amber-500/50 bg-amber-500/10 text-amber-200'
+                  }`}
+                >
+                  <option value="">選擇宿敵…</option>
+                  {FAVOURED_ENEMIES.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}（{f.skill ? SKILL_MAP[f.skill]?.name : '無技能'}
+                      {f.note ? `，${f.note}` : ''}）
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function SkillChips({
+  title, count, options, selected, onToggle, taken, expertise,
+}: {
+  title: string;
+  count: number;
+  options: string[];
+  selected: string[];
+  onToggle: (sid: string) => void;
+  taken: (sid: string) => boolean;
+  expertise?: boolean;
+}) {
+  const full = selected.length >= count;
+  const color = selected.length > count ? 'text-red-400' : full ? 'text-emerald-400' : 'text-amber-300';
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between gap-2 text-sm">
+        <span className="text-zinc-300">{title}</span>
+        <span className={color}>
+          已選 {selected.length} / {count}
         </span>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {from.map((sid) => {
-          const active = skillIds.includes(sid);
+        {options.length === 0 && <span className="text-xs text-zinc-600">還沒有已熟練的技能可選。</span>}
+        {options.map((sid) => {
+          const active = selected.includes(sid);
+          const isTaken = !active && taken(sid);
+          const disabled = !active && (full || isTaken);
           return (
             <button
               key={sid}
-              onClick={() => toggleSkill(sid, count)}
+              onClick={() => onToggle(sid)}
+              disabled={disabled}
               className={`rounded-md px-2.5 py-1 text-sm transition-colors ${
                 active
-                  ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
+                  ? expertise
+                    ? 'bg-amber-500/25 text-amber-200'
+                    : 'bg-emerald-500/20 text-emerald-300'
+                  : disabled
+                    ? 'cursor-not-allowed bg-zinc-800/40 text-zinc-600'
+                    : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
               }`}
             >
               {SKILL_MAP[sid]?.name ?? sid}
+              {isTaken && <span className="ml-1 text-[10px]">已熟練</span>}
             </button>
           );
         })}
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -255,7 +350,7 @@ function LevelSection() {
 
   return (
     <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
-      <h2 className="mb-3 text-lg font-semibold text-zinc-100">4. 等級升級（{levels.length} / 12）</h2>
+      <h2 className="mb-3 text-lg font-semibold text-zinc-100">3. 等級升級（{levels.length} / 12）</h2>
 
       <div className="space-y-2">
         {levels.map((lv, i) => (

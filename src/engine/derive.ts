@@ -5,9 +5,14 @@ import { proficiencyBonus } from '../types';
 import type { BuildState } from '../store/build';
 import { CLASS_MAP } from '../data/classes';
 import { RACE_MAP } from '../data/races';
-import { BACKGROUNDS } from '../data/backgrounds';
 import { FEAT_MAP } from '../data/feats';
 import { SPELL_MAP } from '../data/spells';
+import {
+  deriveSkills,
+  type SkillEntry,
+  type SkillChoiceState,
+  type FavouredEnemyChoiceState,
+} from './skills';
 import { getCasters, effectiveCasterType, type CasterInfo } from './spellRules';
 import {
   deriveGrants,
@@ -52,7 +57,10 @@ export interface DerivedCharacter {
   speed: number;
   initiative: number;
   savingThrows: AbilityKey[];
-  skills: { id: string; source: string }[];
+  /** 全部 18 項技能的熟練／專精狀態與加值 */
+  skills: SkillEntry[];
+  skillChoices: SkillChoiceState[];
+  favouredEnemies: FavouredEnemyChoiceState[];
   features: DerivedFeature[];
   spellcasting: DerivedSpellcasting[];
   /** 各施法職業的習得規則 */
@@ -94,16 +102,6 @@ export function meetsMulticlassReq(classId: string, abilities: Record<AbilityKey
   const groups = MULTICLASS_REQ[classId] ?? [];
   return groups.every((group) => group.some((a) => abilities[a] >= 13));
 }
-
-/** 種族／子種族直接給予的技能熟練 */
-const RACE_SKILLS: Record<string, string[]> = {
-  elf: ['perception'],
-  drow: ['perception'],
-  'wood-elf': ['stealth'],
-  'wood-half-elf': ['stealth'],
-  'lightfoot-halfling': ['stealth'],
-  'deep-gnome': ['stealth'],
-};
 
 /** 子種族速度覆寫 */
 const SUBRACE_SPEED: Record<string, number> = {
@@ -194,26 +192,13 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   const savingThrows = firstClass?.savingThrows ?? [];
 
   // ---- 技能 ----
-  const skills: { id: string; source: string }[] = [];
-  const addSkill = (id: string, source: string) => {
-    if (!skills.some((s) => s.id === id)) skills.push({ id, source });
-  };
-  if (race) {
-    for (const sid of RACE_SKILLS[race.id] ?? []) addSkill(sid, race.name);
-  }
-  if (build.subraceId) {
-    for (const sid of RACE_SKILLS[build.subraceId] ?? []) {
-      const sub = race?.subraces.find((s) => s.id === build.subraceId);
-      addSkill(sid, sub?.name ?? '子種族');
-    }
-  }
-  const bg = BACKGROUNDS.find((b) => b.id === build.backgroundId);
-  if (bg) for (const sid of bg.skills) addSkill(sid, `背景：${bg.name}`);
-  if (firstClass) {
-    for (const sid of build.skillIds) {
-      if (firstClass.skillChoices.from.includes(sid)) addSkill(sid, firstClass.name);
-    }
-  }
+  const skillResult = deriveSkills(
+    build,
+    classLevels,
+    mods,
+    totalLevel > 0 ? proficiencyBonus(totalLevel) : 2,
+  );
+  warnings.push(...skillResult.warnings);
 
   // ---- 特性清單 ----
   const features: DerivedFeature[] = [];
@@ -366,7 +351,9 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     speed,
     initiative: mods.DEX,
     savingThrows,
-    skills,
+    skills: skillResult.skills,
+    skillChoices: skillResult.choices,
+    favouredEnemies: skillResult.favouredEnemies,
     features,
     spellcasting,
     casters,

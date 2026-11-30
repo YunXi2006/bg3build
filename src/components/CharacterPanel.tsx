@@ -160,21 +160,50 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
       )}
 
       {/* 技能熟練 */}
-      {ch.skills.length > 0 && (
+      {ch.totalLevel > 0 && (
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
-          <div className="mb-2 text-sm font-semibold text-zinc-100">技能熟練</div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="mb-2 flex items-baseline justify-between">
+            <span className="text-sm font-semibold text-zinc-100">技能</span>
+            <span className="text-[11px] text-zinc-500">
+              <span className="text-emerald-400">●</span> 熟練
+              <span className="text-amber-400">◆</span> 專精
+              {ch.skills.some((s) => s.jack) && <>　<span className="text-sky-400">½</span> 萬事通</>}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
             {ch.skills.map((s) => {
               const skill = SKILL_MAP[s.id];
-              const bonus = skill ? ch.mods[skill.ability] + ch.profBonus : 0;
+              const title = s.sources.length
+                ? `來源：${s.sources.map((x) => x.name).join('、')}`
+                : s.jack
+                  ? '吟遊詩人萬事通：未熟練技能加一半熟練加值（無條件捨去）'
+                  : '未熟練';
               return (
-                <span
+                <div
                   key={s.id}
-                  title={`來源：${s.source}`}
-                  className="cursor-help rounded bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-300"
+                  title={title}
+                  className="flex cursor-help items-center justify-between text-xs"
                 >
-                  {skill?.name ?? s.id} {fmt(bonus)}
-                </span>
+                  <span className={s.proficient ? 'text-zinc-200' : 'text-zinc-500'}>
+                    <span className="inline-block w-3">
+                      {s.expertise ? (
+                        <span className="text-amber-400">◆</span>
+                      ) : s.proficient ? (
+                        <span className="text-emerald-400">●</span>
+                      ) : s.jack ? (
+                        <span className="text-sky-400">½</span>
+                      ) : null}
+                    </span>
+                    {skill?.name ?? s.id}
+                  </span>
+                  <span
+                    className={
+                      s.expertise ? 'text-amber-300' : s.proficient ? 'text-emerald-300' : 'text-zinc-500'
+                    }
+                  >
+                    {fmt(s.bonus)}
+                  </span>
+                </div>
               );
             })}
           </div>
