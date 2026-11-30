@@ -56,6 +56,28 @@ export interface WeaponAttackInput {
   oncePerTurnDice: string;
   /** 爆擊時額外武器骰數（蠻力重擊 1、半獸人蠻性 1，可疊加） */
   extraCritDies: number;
+  /** 至聖斬 */
+  smite?: SmiteInput;
+}
+
+/**
+ * 至聖斬三種用法（BG3）：
+ * first = 反應版，每回合一次，首次命中觸發（命中為爆擊時改用爆擊版）
+ * crit  = 只在爆擊時以反應觸發（骰數加倍）
+ * every = 攻擊時直接施放，每次命中都斬（每次消耗一個法術位）
+ */
+export type SmiteMode = 'first' | 'crit' | 'every';
+
+export interface SmiteInput {
+  mode: SmiteMode;
+  /** 至聖斬傷害骰（已含升環與對不死／邪魔加骰），如 "3d8" */
+  dice: string;
+}
+
+/** 至聖斬骰數：2d8，每高一環 +1d8，最多 5d8（4 環）；對不死／邪魔再 +1d8 */
+export function smiteDice(slotLevel: number, vsUndeadOrFiend: boolean): string {
+  const n = Math.min(5, 1 + slotLevel) + (vsUndeadOrFiend ? 1 : 0);
+  return `${n}d8`;
 }
 
 export interface DprBreakdown {
@@ -64,6 +86,10 @@ export interface DprBreakdown {
   pCrit: number;
   perAttack: number;
   note: string[];
+  /** 至聖斬每回合預期消耗的法術位數 */
+  smiteSlots?: number;
+  /** 至聖斬貢獻的期望傷害 */
+  smiteDpr?: number;
 }
 
 export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
@@ -93,7 +119,28 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
     note.push(`偷襲以至少命中一次的機率（${Math.round(pAnyHit * 100)}%）計入`);
   }
 
-  return { dpr, pHit, pCrit, perAttack, note };
+  // 至聖斬（爆擊時骰數加倍）
+  let smiteSlots: number | undefined;
+  let smiteDpr: number | undefined;
+  if (input.smite && totalAttacks > 0) {
+    const sAvg = diceAvg(parseDice(input.smite.dice));
+    if (input.smite.mode === 'every') {
+      smiteDpr = totalAttacks * (pHit * sAvg + pCrit * sAvg);
+      smiteSlots = totalAttacks * pHit;
+    } else if (input.smite.mode === 'first') {
+      const pAnyHit = 1 - Math.pow(1 - pHit, totalAttacks);
+      const critShare = pHit > 0 ? pCrit / pHit : 0;
+      smiteDpr = pAnyHit * sAvg * (1 + critShare);
+      smiteSlots = pAnyHit;
+    } else {
+      const pAnyCrit = 1 - Math.pow(1 - pCrit, totalAttacks);
+      smiteDpr = pAnyCrit * 2 * sAvg;
+      smiteSlots = pAnyCrit;
+    }
+    dpr += smiteDpr;
+  }
+
+  return { dpr, pHit, pCrit, perAttack, note, smiteSlots, smiteDpr };
 }
 
 export interface SpellDprInput {

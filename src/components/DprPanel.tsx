@@ -4,7 +4,7 @@ import {
 } from 'recharts';
 import type { DerivedCharacter } from '../engine/derive';
 import type { BuildState } from '../store/build';
-import { weaponDpr, spellDpr, type AdvState } from '../engine/dpr';
+import { weaponDpr, spellDpr, smiteDice, type AdvState, type SmiteMode } from '../engine/dpr';
 import { WEAPONS, WEAPON_MAP } from '../data/weapons';
 import { SPELLS, SPELL_MAP } from '../data/spells';
 import type { SpellDef } from '../types';
@@ -27,6 +27,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [usePowerAttack, setUsePowerAttack] = useState(false); // GWM / 神射手
   const [useHex, setUseHex] = useState(false);
   const [bonusAttacks, setBonusAttacks] = useState(0);
+  const [smiteMode, setSmiteMode] = useState<SmiteMode | 'none'>('none');
+  const [smiteSlot, setSmiteSlot] = useState(1);
+  const [smiteVsUndead, setSmiteVsUndead] = useState(false);
 
   // 法術模式
   const [spellId, setSpellId] = useState('fire-bolt');
@@ -55,6 +58,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       hasBarb: !!barb,
       monkDie: monk ? (monk.level >= 11 ? '1d8' : monk.level >= 5 ? '1d6' : '1d4') : '1d4',
       improvedSmite: paladin && paladin.level >= 11,
+      canSmite: !!paladin && paladin.level >= 2,
       hasGwm: feats.includes('great-weapon-master'),
       hasSharpshooter: feats.includes('sharpshooter'),
       canAgonize: !!warlock && warlock.level >= 2,
@@ -62,6 +66,22 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   }, [ch, build]);
 
   const weapon = WEAPON_MAP[weaponId];
+
+  // 擁有的法術位環位（共用法術位＋魔契法術位）
+  const ownedSlotLevels = useMemo(
+    () =>
+      [1, 2, 3, 4, 5, 6].filter(
+        (n) => (ch.sharedSlots[n - 1] ?? 0) > 0 || ch.pactSlots?.slotLevel === n,
+      ),
+    [ch.sharedSlots, ch.pactSlots],
+  );
+  const slotCount = (n: number) =>
+    (ch.sharedSlots[n - 1] ?? 0) + (ch.pactSlots?.slotLevel === n ? ch.pactSlots.slots : 0);
+  const effSmiteSlot = ownedSlotLevels.includes(smiteSlot) ? smiteSlot : ownedSlotLevels[0];
+  // 至聖斬只能用於近戰武器攻擊
+  const smiteWeaponOk = !!weapon && !weapon.ranged && weaponId !== 'unarmed';
+  const smiteActive =
+    detect.canSmite && smiteMode !== 'none' && smiteWeaponOk && effSmiteSlot !== undefined;
 
   /* ---------- 武器 DPR ---------- */
   const weaponResult = useMemo(() => {
@@ -101,10 +121,13 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         perHitDice: perHit.join('+'),
         oncePerTurnDice: detect.sneakDice,
         extraCritDies: weapon.ranged ? 0 : detect.brutalDies,
+        smite: smiteActive
+          ? { mode: smiteMode as SmiteMode, dice: smiteDice(effSmiteSlot!, smiteVsUndead) }
+          : undefined,
       });
 
     return { atkBonus, calc, result: calc(targetAC), powerAttackOk };
-  }, [weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, useHex, bonusAttacks, adv, targetAC, ch, detect]);
+  }, [weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, useHex, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead]);
 
   /* ---------- 法術 DPR ---------- */
   // 已選的傷害法術排前面，其次是可用法術表中的其他傷害法術
@@ -287,6 +310,57 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             )}
             <Toggle checked={useHex} onChange={setUseHex} label="妖術／獵人印記 +1d6" />
           </div>
+          {detect.canSmite && (
+            <div className="space-y-1.5 rounded-md bg-amber-500/5 px-2 py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-amber-300/90">至聖斬</span>
+                <select
+                  value={smiteMode}
+                  onChange={(e) => setSmiteMode(e.target.value as SmiteMode | 'none')}
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200"
+                >
+                  <option value="none">不使用</option>
+                  <option value="first">每回合一次（反應，首次命中）</option>
+                  <option value="crit">只在爆擊時（反應）</option>
+                  <option value="every">每次命中都斬（攻擊時施放）</option>
+                </select>
+                {smiteMode !== 'none' && ownedSlotLevels.length > 0 && (
+                  <select
+                    value={effSmiteSlot}
+                    onChange={(e) => setSmiteSlot(Number(e.target.value))}
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200"
+                  >
+                    {ownedSlotLevels.map((n) => (
+                      <option key={n} value={n}>
+                        {n} 環（{smiteDice(n, false)}）
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {smiteMode !== 'none' && (
+                  <Toggle checked={smiteVsUndead} onChange={setSmiteVsUndead} label="目標為不死／邪魔 +1d8" />
+                )}
+              </div>
+              {smiteMode !== 'none' && !smiteWeaponOk && (
+                <div className="text-red-300">至聖斬只能用在近戰武器攻擊。</div>
+              )}
+              {smiteActive && weaponResult.result.smiteSlots !== undefined && (
+                <div className="text-zinc-500">
+                  至聖斬貢獻 <b className="text-zinc-300">{fmt1(weaponResult.result.smiteDpr ?? 0)}</b>・
+                  每回合預期消耗 <b className="text-zinc-300">{fmt1(weaponResult.result.smiteSlots)}</b> 個 {effSmiteSlot} 環法術位
+                  （你有 {slotCount(effSmiteSlot!)} 個）
+                </div>
+              )}
+              {smiteMode !== 'none' && (
+                <div className="text-[11px] text-zinc-600">
+                  {smiteMode === 'first' && '反應每回合只有一次；首次命中若為爆擊則改用爆擊版（骰數加倍）。'}
+                  {smiteMode === 'crit' && '只在擲出爆擊時以反應觸發，骰數加倍，最省法術位。'}
+                  {smiteMode === 'every' && '每次命中都消耗一個法術位，傷害最高但法術位很快用完。'}
+                  {' '}最高 5d8（4 環以上不再增加）。
+                </div>
+              )}
+            </div>
+          )}
           <div className="text-zinc-500">
             命中加值 <b className="text-zinc-300">+{weaponResult.atkBonus}</b>・
             攻擊次數 <b className="text-zinc-300">{detect.attacks + bonusAttacks}</b>
@@ -384,7 +458,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       )}
 
       <p className="mt-2 text-[11px] leading-4 text-zinc-600">
-        簡化模型：未計入裝備特效、戰技與至聖斬消耗；偷襲以期望值近似。
+        簡化模型：未計入裝備特效與戰技；偷襲與至聖斬以期望值近似。
       </p>
     </div>
   );
