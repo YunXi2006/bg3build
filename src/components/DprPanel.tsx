@@ -69,9 +69,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       hasGwm: feats.includes('great-weapon-master'),
       hasSharpshooter: feats.includes('sharpshooter'),
       canAgonize: !!warlock && warlock.level >= 2,
-      // 妖巫之刃 1 級起、其他契術師 3 級契約武器：以魅力進行武器攻擊
-      chaWeapon: !!warlock && (warlock.subclassId === 'hexblade' || warlock.level >= 3),
+      // 妖巫之刃 1 級起、魔鎖之刃 3 級起：以魅力進行武器攻擊
+      chaWeapon: !!warlock && (warlock.subclassId === 'hexblade' || warlock.pactBoon === 'blade'),
       hexblade: warlock?.subclassId === 'hexblade',
+      // 魔鎖之刃 5 級契約深化：契約武器額外攻擊（不與其他來源疊加）
+      pactExtraAttack: warlock?.pactBoon === 'blade' && warlock.level >= 5,
     };
   }, [ch, build]);
 
@@ -134,6 +136,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const weaponResult = useMemo(() => {
     if (!weapon || ch.totalLevel === 0) return null;
     const chaWeapon = detect.chaWeapon && useChaWeapon && weaponId !== 'unarmed';
+    const attacks = chaWeapon && detect.pactExtraAttack ? Math.max(detect.attacks, 2) : detect.attacks;
     const abilityMod = chaWeapon
       ? ch.mods.CHA
       : weapon.ability === 'STR' ? ch.mods.STR
@@ -170,7 +173,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         targetAC: ac,
         adv,
         critRange: detect.critRange,
-        attacks: detect.attacks,
+        attacks,
         bonusAttacks,
         weaponDice: dice,
         rerollLow: style === 'gwf' && !!weapon.twoHanded && !weapon.ranged,
@@ -184,7 +187,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         smiteSpellDice: spellSmite,
       });
 
-    return { atkBonus, calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite };
+    return { atkBonus, calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks };
   }, [weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
   /* ---------- 法術 DPR ---------- */
@@ -489,7 +492,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           )}
           <div className="text-zinc-500">
             命中加值 <b className="text-zinc-300">+{weaponResult.atkBonus}</b>・
-            攻擊次數 <b className="text-zinc-300">{detect.attacks + bonusAttacks}</b>
+            攻擊次數 <b className="text-zinc-300">{weaponResult.attacks + bonusAttacks}</b>
+            {weaponResult.attacks > detect.attacks && <>（契約深化）</>}
             {detect.sneakDice && <>・偷襲 <b className="text-zinc-300">{detect.sneakDice}</b></>}
             {detect.critRange < 20 && <>・爆擊 <b className="text-zinc-300">19-20</b></>}
           </div>

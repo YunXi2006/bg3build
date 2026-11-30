@@ -3,6 +3,7 @@ import { useBuildStore, pointsSpent, POINT_BUY_TOTAL, type LevelChoice } from '.
 import { encodeBuild, decodeBuild } from '../store/share';
 import { deriveCharacter, meetsMulticlassReq, featLevelsOf, type DerivedCharacter } from '../engine/derive';
 import { FAVOURED_ENEMIES } from '../engine/skills';
+import { PACT_BOONS, PACT_BOON_MAP, type PactBoonId } from '../data/pactBoons';
 import { RACES, RACE_MAP } from '../data/races';
 import { BACKGROUNDS } from '../data/backgrounds';
 import { CLASSES, CLASS_MAP } from '../data/classes';
@@ -418,6 +419,7 @@ function LevelRow({ index, choice }: { index: number; choice: LevelChoice }) {
   const classLevel = levels.slice(0, index + 1).filter((l) => l.classId === choice.classId).length;
   const needsSubclass = classLevel === cls.subclassLevel;
   const needsFeat = featLevelsOf(choice.classId).includes(classLevel);
+  const needsPact = choice.classId === 'warlock' && classLevel === 3;
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800/70 bg-zinc-900/50 px-3 py-2">
@@ -425,6 +427,22 @@ function LevelRow({ index, choice }: { index: number; choice: LevelChoice }) {
       <span className="rounded bg-zinc-800 px-2 py-0.5 text-sm text-zinc-200">
         {cls.name} {classLevel}
       </span>
+
+      {needsPact && (
+        <select
+          value={choice.pactBoon ?? ''}
+          onChange={(e) =>
+            updateLevel(index, { pactBoon: (e.target.value || undefined) as PactBoonId | undefined })
+          }
+          title={choice.pactBoon ? PACT_BOON_MAP[choice.pactBoon].desc : '選擇契約恩賜'}
+          className={`rounded-md border px-2 py-1 text-sm ${choice.pactBoon ? 'border-zinc-700 bg-zinc-900 text-zinc-200' : 'border-amber-500/50 bg-amber-500/10 text-amber-200'}`}
+        >
+          <option value="">選擇契約恩賜…</option>
+          {PACT_BOONS.map((p) => (
+            <option key={p.id} value={p.id} title={p.desc}>{p.name}</option>
+          ))}
+        </select>
+      )}
 
       {needsSubclass && (
         <select

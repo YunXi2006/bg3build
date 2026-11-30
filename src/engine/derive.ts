@@ -8,6 +8,12 @@ import { RACE_MAP } from '../data/races';
 import { FEAT_MAP } from '../data/feats';
 import { SPELL_MAP } from '../data/spells';
 import {
+  PACT_BOON_MAP,
+  TOME_CANTRIPS,
+  TOME_DEEPENED_SPELLS,
+  type PactBoonId,
+} from '../data/pactBoons';
+import {
   deriveSkills,
   type SkillEntry,
   type SkillChoiceState,
@@ -47,7 +53,7 @@ export interface DerivedSpellcasting {
 
 export interface DerivedCharacter {
   totalLevel: number;
-  classLevels: { classId: string; level: number; subclassId?: string }[];
+  classLevels: { classId: string; level: number; subclassId?: string; pactBoon?: PactBoonId }[];
   abilities: Record<AbilityKey, number>;
   mods: Record<AbilityKey, number>;
   profBonus: number;
@@ -115,12 +121,13 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   const warnings: string[] = [];
 
   // ---- 職業等級統計（保持首職業順序）----
-  const classLevels: { classId: string; level: number; subclassId?: string }[] = [];
+  const classLevels: DerivedCharacter['classLevels'] = [];
   for (const lv of build.levels) {
     const entry = classLevels.find((c) => c.classId === lv.classId);
     if (entry) {
       entry.level += 1;
       if (lv.subclassId) entry.subclassId = lv.subclassId;
+      if (lv.pactBoon && lv.classId === 'warlock' && entry.level === 3) entry.pactBoon = lv.pactBoon;
     } else {
       classLevels.push({ classId: lv.classId, level: 1, subclassId: lv.subclassId });
     }
@@ -219,6 +226,14 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
       const sub = cls.subclasses.find((s) => s.id === subclassId);
       if (sub) features.push({ name: `${cls.subclassTitle}：${sub.name}`, desc: sub.desc, source: cls.name, level: cls.subclassLevel });
     }
+    const pact = classLevels.find((c) => c.classId === classId)?.pactBoon;
+    if (pact) {
+      const def = PACT_BOON_MAP[pact];
+      features.push({ name: `契約恩賜：${def.name}`, desc: def.desc, source: cls.name, level: 3 });
+      if (level >= 5) {
+        features.push({ name: `契約深化：${def.name}`, desc: def.deepened, source: cls.name, level: 5 });
+      }
+    }
   }
   for (const lv of build.levels) {
     if (lv.featId && lv.featId !== 'ability-improvement') {
@@ -241,6 +256,20 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
 
   // ---- 子職業賦予的法術 ----
   const classGrants = deriveGrants(classLevels, build.subclassChoices ?? {});
+  // 魔鎖之典：3 個戲法；5 級契約深化 3 個每長休一次的 3 環法術（不耗法術位）
+  const tomeWarlock = classLevels.find((c) => c.classId === 'warlock' && c.pactBoon === 'tome');
+  if (tomeWarlock) {
+    const deepened = tomeWarlock.level >= 5 ? TOME_DEEPENED_SPELLS : [];
+    classGrants.groups.push({
+      classId: 'warlock',
+      source: '魔鎖之典',
+      ability: 'CHA',
+      kind: 'always',
+      spellIds: [...TOME_CANTRIPS, ...deepened],
+      castLevels: Object.fromEntries(deepened.map((id) => [id, 3])),
+      note: tomeWarlock.level >= 5 ? '操縱死屍、加速術、召雷術各每長休一次，以 3 環施放、不耗法術位。' : undefined,
+    });
+  }
   const raceGrants = deriveRaceGrants(build.raceId, build.subraceId, totalLevel, build.subclassChoices ?? {});
   const grants = {
     groups: [...raceGrants.groups, ...classGrants.groups],
@@ -302,7 +331,10 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   // 職業來源優先（可用法術位升環），種族來源最後補上
   for (const g of classGrants.groups) {
     if (g.kind !== 'always') continue;
-    for (const id of g.spellIds) spellStats[id] ??= statFor(g.ability);
+    for (const id of g.spellIds) {
+      const fixedLevel = g.castLevels?.[id];
+      spellStats[id] ??= { ...statFor(g.ability), ...(fixedLevel ? { fixedLevel } : {}) };
+    }
   }
   for (const k of knownSpells) {
     const c = casters.find((x) => x.classId === k.classId)!;

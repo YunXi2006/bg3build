@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { AbilityKey } from '../types';
+import type { PactBoonId } from '../data/pactBoons';
 
 /** 單一等級的選擇 */
 export interface LevelChoice {
@@ -11,6 +12,8 @@ export interface LevelChoice {
   featId?: string;
   /** 選了「屬性值提升」時的兩個 +1（可同屬性 = +2） */
   asi?: [AbilityKey, AbilityKey];
+  /** 契術師 3 級的契約恩賜 */
+  pactBoon?: PactBoonId;
 }
 
 export interface SpellPick {
