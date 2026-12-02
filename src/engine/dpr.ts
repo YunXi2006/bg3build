@@ -170,6 +170,8 @@ export interface SpellDprInput {
   adv: AdvState;
   /** 痛苦爆轟：魔能爆每道 + 施法屬性調整值 */
   agonizingMod: number;
+  /** 法術攻擊爆擊門檻（法術狙擊手 −1，預設 20） */
+  critRange?: number;
 }
 
 export function spellDpr(input: SpellDprInput): DprBreakdown | null {
@@ -213,7 +215,7 @@ export function spellDpr(input: SpellDprInput): DprBreakdown | null {
   const diceOnly = diceOnlyAvg(terms);
 
   if (spell.attack === 'melee' || spell.attack === 'ranged') {
-    const { pHit, pCrit } = hitChances(input.spellAttackBonus, input.targetAC, input.adv, 20);
+    const { pHit, pCrit } = hitChances(input.spellAttackBonus, input.targetAC, input.adv, input.critRange ?? 20);
     const flat = spell.id === 'eldritch-blast' ? input.agonizingMod : 0;
     const perAttack = pHit * (avg + flat) + pCrit * diceOnly;
     return { dpr: perAttack * multiHits, pHit, pCrit, perAttack, note };

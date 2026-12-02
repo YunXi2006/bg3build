@@ -23,6 +23,7 @@ import { getCasters, effectiveCasterType, type CasterInfo } from './spellRules';
 import {
   deriveGrants,
   deriveRaceGrants,
+  deriveFeatGrants,
   type GrantedSpellGroup,
   type SpellChoiceState,
   type LandChoiceState,
@@ -82,6 +83,8 @@ export interface DerivedCharacter {
    * fixedLevel = 不消耗法術位、固定以此環位施放（只由種族取得時）
    */
   spellStats: Record<string, { dc: number; attackBonus: number; fixedLevel?: number }>;
+  /** 法術攻擊的爆擊門檻（法術狙擊手每個 −1） */
+  spellCritRange: number;
   /** 共用法術位（多職業合算），索引 = 環位-1 */
   sharedSlots: number[];
   pactSlots?: { slots: number; slotLevel: number };
@@ -271,9 +274,14 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     });
   }
   const raceGrants = deriveRaceGrants(build.raceId, build.subraceId, totalLevel, build.subclassChoices ?? {});
+  const featGrants = deriveFeatGrants(
+    build.levels.map((l) => l.featId),
+    build.subclassChoices ?? {},
+    casters[0]?.ability ?? 'INT',
+  );
   const grants = {
-    groups: [...raceGrants.groups, ...classGrants.groups],
-    spellChoices: [...raceGrants.spellChoices, ...classGrants.spellChoices],
+    groups: [...raceGrants.groups, ...featGrants.groups, ...classGrants.groups],
+    spellChoices: [...raceGrants.spellChoices, ...featGrants.spellChoices, ...classGrants.spellChoices],
     landChoices: classGrants.landChoices,
   };
   for (const ch of grants.spellChoices) {
@@ -340,7 +348,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     const c = casters.find((x) => x.classId === k.classId)!;
     for (const id of [...k.cantrips, ...k.spells]) spellStats[id] ??= statFor(c.ability);
   }
-  for (const g of raceGrants.groups) {
+  for (const g of [...raceGrants.groups, ...featGrants.groups]) {
     for (const id of g.spellIds) {
       spellStats[id] ??= {
         ...statFor(g.abilityOverride?.[id] ?? g.ability),
@@ -394,6 +402,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     spellChoices: grants.spellChoices,
     landChoices: grants.landChoices,
     spellStats,
+    spellCritRange: 20 - build.levels.filter((l) => l.featId === 'spell-sniper').length,
     sharedSlots,
     pactSlots,
     warnings,

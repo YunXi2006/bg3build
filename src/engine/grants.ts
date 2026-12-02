@@ -15,6 +15,8 @@ import { effectiveCasterType, maxSpellLevelFor, type ClassLevelEntry } from './s
 
 /** 種族法術群組使用的 classId */
 export const RACE_SOURCE = 'race';
+/** 專長法術群組使用的 classId */
+export const FEAT_SOURCE = 'feat';
 
 export interface GrantedSpellGroup {
   /** 來源職業，種族法術為 RACE_SOURCE */
@@ -65,6 +67,67 @@ function poolOf(choice: SpellChoiceDef, c: ClassLevelEntry): string[] {
       (!excludeClass || !s.classes.includes(excludeClass)) &&
       (!onlyClass || s.classes.includes(onlyClass)),
   ).map((s) => s.id);
+}
+
+/** 魔法學徒：法術表職業與固定施法屬性 */
+const MAGIC_INITIATE: Record<string, { classId: string; ability: AbilityKey; name: string }> = {
+  'magic-initiate-bard': { classId: 'bard', ability: 'CHA', name: '魔法學徒：吟遊詩人' },
+  'magic-initiate-cleric': { classId: 'cleric', ability: 'WIS', name: '魔法學徒：牧師' },
+  'magic-initiate-druid': { classId: 'druid', ability: 'WIS', name: '魔法學徒：德魯伊' },
+  'magic-initiate-sorcerer': { classId: 'sorcerer', ability: 'CHA', name: '魔法學徒：術士' },
+  'magic-initiate-warlock': { classId: 'warlock', ability: 'CHA', name: '魔法學徒：契術師' },
+  'magic-initiate-wizard': { classId: 'wizard', ability: 'INT', name: '魔法學徒：法師' },
+};
+const RITUAL_SPELLS = ['speak-with-dead', 'find-familiar', 'longstrider', 'jump', 'disguise-self', 'speak-with-animals'];
+const SNIPER_CANTRIPS = ['bone-chill', 'eldritch-blast', 'fire-bolt', 'ray-of-frost', 'shocking-grasp', 'thorn-whip'];
+
+/**
+ * 專長賦予的法術（魔法學徒、儀式施法者、法術狙擊手）
+ * featIds 依等級順序；spellAbility = 角色的施法屬性（法術狙擊手的戲法用）
+ */
+export function deriveFeatGrants(
+  featIds: (string | undefined)[],
+  choices: Record<string, string[]>,
+  spellAbility: AbilityKey,
+): DerivedGrants {
+  const groups: GrantedSpellGroup[] = [];
+  const spellChoices: SpellChoiceState[] = [];
+
+  featIds.forEach((featId, i) => {
+    if (!featId) return;
+    const at = `第 ${i + 1} 級`;
+    const pick = (suffix: string, source: string, label: string, count: number, pool: SpellChoiceDef['pool']) => {
+      const key = `${FEAT_SOURCE}:${i}:${featId}:${suffix}`;
+      const options = poolOf({ id: suffix, level: 1, count, label, pool }, { classId: FEAT_SOURCE, level: 1 });
+      const selected = (choices[key] ?? []).filter((id) => options.includes(id));
+      spellChoices.push({ key, classId: FEAT_SOURCE, source, label, count, options, selected });
+      return selected.slice(0, count);
+    };
+    const push = (source: string, ability: AbilityKey, ids: string[], castLevels: Record<string, number>, note: string) =>
+      groups.push({ classId: FEAT_SOURCE, source, ability, kind: 'always', spellIds: ids, castLevels, note });
+
+    const mi = MAGIC_INITIATE[featId];
+    if (mi) {
+      const source = `${mi.name}（${at}）`;
+      const cantrips = pick('cantrips', source, `${source}：戲法選 2 個`, 2,
+        { anyClass: true, minLevel: 0, maxLevel: 0, onlyClass: mi.classId });
+      const spell = pick('spell', source, `${source}：1 環法術選 1 個（每長休一次）`, 1,
+        { anyClass: true, minLevel: 1, maxLevel: 1, onlyClass: mi.classId });
+      push(source, mi.ability, [...cantrips, ...spell], Object.fromEntries(spell.map((id) => [id, 1])),
+        '1 環法術每長休施放一次，不消耗法術位。');
+    } else if (featId === 'ritual-caster') {
+      const source = `儀式施法者（${at}）`;
+      const spells = pick('rituals', source, `${source}：儀式法術選 2 個`, 2, RITUAL_SPELLS);
+      push(source, 'INT', spells, Object.fromEntries(spells.map((id) => [id, SPELL_MAP[id]?.level ?? 1])),
+        '以儀式施放，不消耗法術位。');
+    } else if (featId === 'spell-sniper') {
+      const source = `法術狙擊手（${at}）`;
+      const cantrip = pick('cantrip', source, `${source}：攻擊戲法選 1 個`, 1, SNIPER_CANTRIPS);
+      push(source, spellAbility, cantrip, {}, '法術攻擊的爆擊門檻 −1（可疊加）。');
+    }
+  });
+
+  return { groups, spellChoices, landChoices: [] };
 }
 
 /** 種族／子種族的法術，以角色總等級解鎖 */

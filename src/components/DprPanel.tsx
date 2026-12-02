@@ -251,6 +251,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         targetSaveBonus: isSave ? acOrSave : saveBonus,
         adv,
         agonizingMod: agMod,
+        critRange: ch.spellCritRange,
       });
 
     const isSave = spell.attack === 'save';
@@ -519,7 +520,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               <select value={effSlot} onChange={(e) => setSlotLevel(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
                 {slotOptions.map((n) => (
                   <option key={n} value={n}>
-                    以 {n} 環施放{fixedLevel ? '（種族法術，不耗法術位）' : ''}
+                    以 {n} 環施放{fixedLevel ? '（固定環位，不耗法術位）' : ''}
                   </option>
                 ))}
               </select>
@@ -544,7 +545,12 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           <div className="text-zinc-500">
             {spellResult.isSave
               ? <>豁免 DC <b className="text-zinc-300">{spellResult.dc}</b></>
-              : <>法術攻擊 <b className="text-zinc-300">+{spellResult.atk}</b></>}
+              : <>
+                  法術攻擊 <b className="text-zinc-300">+{spellResult.atk}</b>
+                  {ch.spellCritRange < 20 && (
+                    <>・爆擊 <b className="text-zinc-300">{ch.spellCritRange}-20</b>（法術狙擊手）</>
+                  )}
+                </>}
             {spellResult.result?.note.map((n, i) => <span key={i}>・{n}</span>)}
           </div>
         </div>
