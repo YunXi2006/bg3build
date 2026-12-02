@@ -120,8 +120,10 @@ export interface SpellDef {
   tag?: string;
   /** 分開攻擊的道數（如灼熱射線式的多道射線） */
   rays?: number;
-  /** 命中與否都會觸發的豁免檢定傷害（豁免檢定成功則無傷） */
-  bonusSave?: { dice: string; type: string; save: AbilityKey };
+  /** 命中與否都會觸發的豁免檢定傷害（豁免檢定成功則無傷；half = 成功減半） */
+  bonusSave?: { dice: string; type: string; save: AbilityKey; half?: boolean };
+  /** 召喚武器的法術（幽影之刃）：以武器攻擊計算，DPR 在武器模式 */
+  weaponSpell?: boolean;
   /** 武僧 9 級「精通元素施法」後的傷害骰／道數 */
   improved?: { dice?: string; rays?: number };
 }

@@ -186,10 +186,17 @@ export function spellDpr(input: SpellDprInput): DprBreakdown | null {
   // 命中與否都觸發的豁免檢定傷害（白霜之刃的爆炸），豁免檢定成功則無傷
   if (spell.bonusSave) {
     const pFail = saveFailChance(input.spellDC, input.targetSaveBonus);
-    const extra = diceAvg(parseDice(spell.bonusSave.dice)) * pFail;
+    const half = !!spell.bonusSave.half;
+    let terms = parseDice(spell.bonusSave.dice);
+    // 減半型爆炸也隨升環加骰（閃電箭：每環主傷與爆炸各 +1d8）
+    if (half && spell.damage?.upcastDice && input.slotLevel > spell.level) {
+      const up = parseDice(spell.damage.upcastDice);
+      for (let i = 0; i < input.slotLevel - spell.level; i++) terms = [...terms, ...up];
+    }
+    const extra = diceAvg(terms) * (pFail + (half ? (1 - pFail) * 0.5 : 0));
     result.dpr += extra;
     result.note.push(
-      `另有 ${spell.bonusSave.dice} ${spell.bonusSave.type} 爆炸（豁免檢定失敗率 ${Math.round(pFail * 100)}%，期望 +${extra.toFixed(1)}）`,
+      `另有 ${spell.bonusSave.dice} ${spell.bonusSave.type} 爆炸（豁免檢定失敗率 ${Math.round(pFail * 100)}%${half ? '，成功減半' : ''}，期望 +${extra.toFixed(1)}）`,
     );
   }
   if (input.extraDamage) {

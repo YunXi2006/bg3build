@@ -160,8 +160,8 @@ export const SUBCLASS_SPELLS: Record<string, SubclassSpellDef> = {
   /* ---------- 術士 ---------- */
   'sorcerer:storm': {
     name: '風暴術士', kind: 'always',
-    grants: [g(6, 'thunderwave', 'gust-of-wind', 'sleet-storm', 'call-lightning')],
-    note: '6 級風暴法術（另有造水/枯水術，未收錄）；wiki 未說明是否佔習得法術名額，這裡視為不佔。',
+    grants: [g(6, 'create-or-destroy-water', 'thunderwave', 'gust-of-wind', 'sleet-storm', 'call-lightning')],
+    note: '6 級風暴法術；wiki 未說明是否佔習得法術名額，這裡視為不佔。',
   },
   'sorcerer:shadow': {
     name: '幽影魔法', kind: 'always',

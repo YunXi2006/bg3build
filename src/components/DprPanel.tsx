@@ -5,7 +5,7 @@ import {
 import type { DerivedCharacter } from '../engine/derive';
 import type { BuildState } from '../store/build';
 import { weaponDpr, spellDpr, smiteDice, type AdvState, type SmiteMode } from '../engine/dpr';
-import { WEAPONS, WEAPON_MAP } from '../data/weapons';
+import { WEAPONS, WEAPON_MAP, type WeaponDef } from '../data/weapons';
 import { SPELL_MAP } from '../data/spells';
 import type { SpellDef } from '../types';
 import { CONCENTRATION_BUFFS, SMITE_SPELLS, smiteSpellDice } from '../data/weaponBuffs';
@@ -77,8 +77,6 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     };
   }, [ch, build]);
 
-  const weapon = WEAPON_MAP[weaponId];
-
   // 擁有的法術位環數（共用法術位＋魔契法術位）
   const ownedSlotLevels = useMemo(
     () =>
@@ -90,10 +88,6 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const slotCount = (n: number) =>
     (ch.sharedSlots[n - 1] ?? 0) + (ch.pactSlots?.slotLevel === n ? ch.pactSlots.slots : 0);
   const effSmiteSlot = ownedSlotLevels.includes(smiteSlot) ? smiteSlot : ownedSlotLevels[0];
-  // 至聖斬只能用於近戰武器攻擊
-  const smiteWeaponOk = !!weapon && !weapon.ranged && weaponId !== 'unarmed';
-  const smiteActive =
-    detect.canSmite && smiteMode !== 'none' && smiteWeaponOk && effSmiteSlot !== undefined;
 
   // ---- 法術增益（專注增益＋重擊法術）----
   const knownSpell = (id: string) => id in ch.spellStats;
@@ -108,6 +102,23 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     const owned = ownedSlotLevels.filter((n) => n >= s.level);
     return owned.length > 0 ? owned : [s.level];
   };
+
+  // 幽影之刃：學會才能選，以最高可用環數施放（2 環 2d8、3–4 環 3d8、5–6 環 4d8）
+  const shadowBladeTop = knownSpell('shadow-blade') ? Math.max(...castLevels('shadow-blade')) : 0;
+  const shadowBlade = useMemo((): WeaponDef | undefined => {
+    if (!shadowBladeTop) return undefined;
+    const n = shadowBladeTop >= 5 ? 4 : shadowBladeTop >= 3 ? 3 : 2;
+    return {
+      id: 'shadow-blade', name: `幽影之刃（${shadowBladeTop} 環）`, nameEn: 'Shadow Blade',
+      dice: `${n}d8`, ability: 'finesse', damageType: '心靈', light: true,
+    };
+  }, [shadowBladeTop]);
+  const effWeaponId = weaponId === 'shadow-blade' && !shadowBlade ? 'greatsword' : weaponId;
+  const weapon = effWeaponId === 'shadow-blade' ? shadowBlade : WEAPON_MAP[effWeaponId];
+  // 至聖斬只能用於近戰武器攻擊
+  const smiteWeaponOk = !!weapon && !weapon.ranged && weaponId !== 'unarmed';
+  const smiteActive =
+    detect.canSmite && smiteMode !== 'none' && smiteWeaponOk && effSmiteSlot !== undefined;
   const buffDef = CONCENTRATION_BUFFS.find((b) => b.spellId === buffId);
   const buffLevels = buffDef ? castLevels(buffDef.spellId) : [];
   const effBuffSlot = buffLevels.includes(buffSlot) ? buffSlot : buffLevels[0] ?? 1;
@@ -193,7 +204,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   /* ---------- 法術 DPR ---------- */
   // 已選的傷害法術排前面，其次是可用法術表中的其他傷害法術
   const { pickedDamage, otherDamage } = useMemo(() => {
-    const isDamage = (s: SpellDef) => !!s.damage && s.damage.type !== '治療';
+    // 幽影之刃是召喚武器，DPR 在武器模式算
+    const isDamage = (s: SpellDef) => !!s.damage && s.damage.type !== '治療' && !s.weaponSpell;
     const pickedIds = new Set(Object.keys(ch.spellStats));
     const lists = ch.spellcasting.map((s) => s.listClassId);
     // SPELL_MAP 含武僧元素修行；未取得的修行不列入
@@ -350,7 +362,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       {mode === 'weapon' && weaponResult && (
         <div className="space-y-2 text-xs">
           <div className="flex flex-wrap gap-2">
-            <select value={weaponId} onChange={(e) => setWeaponId(e.target.value)} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
+            <select value={effWeaponId} onChange={(e) => setWeaponId(e.target.value)} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
+              {shadowBlade && (
+                <option value="shadow-blade">{shadowBlade.name}（{shadowBlade.dice} 心靈）</option>
+              )}
               {WEAPONS.map((w) => (
                 <option key={w.id} value={w.id}>{w.name}（{w.id === 'unarmed' ? detect.monkDie : w.dice}）</option>
               ))}
