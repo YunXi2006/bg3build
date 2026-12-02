@@ -461,7 +461,9 @@ function LevelRow({ index, choice }: { index: number; choice: LevelChoice }) {
         <>
           <select
             value={choice.featId ?? ''}
-            onChange={(e) => updateLevel(index, { featId: e.target.value || undefined, asi: undefined })}
+            onChange={(e) =>
+              updateLevel(index, { featId: e.target.value || undefined, asi: undefined, featAbility: undefined })
+            }
             className={`max-w-56 rounded-md border px-2 py-1 text-sm ${choice.featId ? 'border-zinc-700 bg-zinc-900 text-zinc-200' : 'border-amber-500/50 bg-amber-500/10 text-amber-200'}`}
             title={choice.featId ? FEAT_MAP[choice.featId]?.desc : '選擇專長'}
           >
@@ -473,6 +475,33 @@ function LevelRow({ index, choice }: { index: number; choice: LevelChoice }) {
           {choice.featId === 'ability-improvement' && (
             <AsiPicker index={index} choice={choice} />
           )}
+          {(() => {
+            const opts = choice.featId ? FEAT_MAP[choice.featId]?.halfAsi : undefined;
+            if (!opts) return null;
+            if (opts.length === 1) {
+              return <span className="text-xs text-zinc-500">{ABILITY_NAMES[opts[0]]} +1</span>;
+            }
+            return (
+              <select
+                value={choice.featAbility ?? ''}
+                onChange={(e) =>
+                  updateLevel(index, { featAbility: (e.target.value || undefined) as AbilityKey | undefined })
+                }
+                className={`rounded-md border px-2 py-1 text-sm ${
+                  choice.featAbility
+                    ? 'border-zinc-700 bg-zinc-900 text-zinc-200'
+                    : 'border-amber-500/50 bg-amber-500/10 text-amber-200'
+                }`}
+              >
+                <option value="">選擇 +1 屬性…</option>
+                {opts.map((k) => (
+                  <option key={k} value={k}>
+                    {ABILITY_NAMES[k]} +1{FEAT_MAP[choice.featId!]?.saveProficiency ? '（含豁免熟練）' : ''}
+                  </option>
+                ))}
+              </select>
+            );
+          })()}
         </>
       )}
     </div>

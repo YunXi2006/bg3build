@@ -5,7 +5,7 @@ import { proficiencyBonus } from '../types';
 import type { BuildState } from '../store/build';
 import { CLASS_MAP } from '../data/classes';
 import { RACE_MAP } from '../data/races';
-import { FEAT_MAP } from '../data/feats';
+import { FEAT_MAP, halfAsiAbility } from '../data/feats';
 import { SPELL_MAP } from '../data/spells';
 import {
   PACT_BOON_MAP,
@@ -154,6 +154,9 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
       abilities[lv.asi[0]] = Math.min(20, abilities[lv.asi[0]] + 1);
       abilities[lv.asi[1]] = Math.min(20, abilities[lv.asi[1]] + 1);
     }
+    // 半屬性專長 +1（演員、運動員、韌性…）
+    const half = halfAsiAbility(lv.featId, lv.featAbility);
+    if (half) abilities[half] = Math.min(20, abilities[half] + 1);
   }
   const mods = Object.fromEntries(
     (Object.keys(abilities) as AbilityKey[]).map((k) => [k, mod(abilities[k])]),
@@ -207,7 +210,14 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
 
   // ---- 豁免（兼職規則：僅首職業）----
   const firstClass = build.levels[0] ? CLASS_MAP[build.levels[0].classId] : undefined;
-  const savingThrows = firstClass?.savingThrows ?? [];
+  const savingThrows = [...(firstClass?.savingThrows ?? [])];
+  // 韌性：選定屬性的豁免熟練
+  for (const lv of build.levels) {
+    const half = halfAsiAbility(lv.featId, lv.featAbility);
+    if (half && FEAT_MAP[lv.featId!]?.saveProficiency && !savingThrows.includes(half)) {
+      savingThrows.push(half);
+    }
+  }
 
   // ---- 技能 ----
   const skillResult = deriveSkills(

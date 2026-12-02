@@ -7,11 +7,30 @@ export interface FeatDef {
   desc: string;
   /** true = 需要額外選擇兩個 +1（或同屬性 +2） */
   isAsi?: boolean;
-  /** 固定的屬性加值（如酒館鬥毆 +1 力量或體質，簡化為說明文字） */
+  /** 半屬性專長：+1 的屬性（只有一個＝固定；多個＝玩家從中選一，上限 20） */
   halfAsi?: AbilityKey[];
+  /** 選定的屬性同時獲得豁免熟練（韌性） */
+  saveProficiency?: boolean;
 }
 
-export const FEATS: FeatDef[] = [
+const ALL_ABILITIES: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
+
+/** 半屬性專長（bg3.wiki Feats 頁） */
+const HALF_ASI: Record<string, Pick<FeatDef, 'halfAsi' | 'saveProficiency'>> = {
+  actor: { halfAsi: ['CHA'] },
+  athlete: { halfAsi: ['STR', 'DEX'] },
+  durable: { halfAsi: ['CON'] },
+  'heavily-armoured': { halfAsi: ['STR'] },
+  'heavy-armour-master': { halfAsi: ['STR'] },
+  'lightly-armoured': { halfAsi: ['STR', 'DEX'] },
+  'moderately-armoured': { halfAsi: ['STR', 'DEX'] },
+  performer: { halfAsi: ['CHA'] },
+  resilient: { halfAsi: ALL_ABILITIES, saveProficiency: true },
+  'tavern-brawler': { halfAsi: ['STR', 'CON'] },
+  'weapon-master': { halfAsi: ['STR', 'DEX'] },
+};
+
+const FEAT_LIST: FeatDef[] = [
   { id: 'ability-improvement', name: '屬性值提升', nameEn: 'Ability Improvement', isAsi: true, desc: '將一項屬性 +2，或兩項屬性各 +1（上限 20）。' },
   { id: 'actor', name: '演員', nameEn: 'Actor', desc: '魅力 +1；欺瞞與表演檢定熟練加值加倍。' },
   { id: 'alert', name: '警覺', nameEn: 'Alert', desc: '先攻 +5，且不會被偷襲。' },
@@ -21,7 +40,7 @@ export const FEATS: FeatDef[] = [
   { id: 'defensive-duellist', name: '防禦決鬥者', nameEn: 'Defensive Duellist', desc: '持靈巧武器時，可用反應使 AC 增加熟練加值，抵擋一次近戰攻擊。' },
   { id: 'dual-wielder', name: '雙武器鬥士', nameEn: 'Dual Wielder', desc: '雙持武器時 AC +1，且可雙持非輕型武器。' },
   { id: 'dungeon-delver', name: '地城探究者', nameEn: 'Dungeon Delver', desc: '對陷阱的豁免與察覺具優勢，搜尋隱藏物更敏銳。' },
-  { id: 'durable', name: '堅韌', nameEn: 'Durable', desc: '體質 +1；短休時不消耗生命骰即回復少量生命。' },
+  { id: 'durable', name: '堅韌', nameEn: 'Durable', desc: '體質 +1；每次短休都回滿生命值。' },
   { id: 'elemental-adept', name: '元素專精', nameEn: 'Elemental Adept', desc: '選擇一種元素：該元素法術無視抗性，傷害骰擲出 1 時視為 2。' },
   { id: 'great-weapon-master', name: '巨武大師', nameEn: 'Great Weapon Master', desc: '重型武器攻擊可承受 −5 命中換取 +10 傷害；擊殺或爆擊後可用附贈動作再攻擊。' },
   { id: 'heavily-armoured', name: '重甲使用者', nameEn: 'Heavily Armoured', desc: '力量 +1；獲得重甲熟練。' },
@@ -55,6 +74,16 @@ export const FEATS: FeatDef[] = [
   { id: 'weapon-master', name: '武器大師', nameEn: 'Weapon Master', desc: '力量或敏捷 +1；獲得四種任選武器的熟練。' },
 ];
 
+export const FEATS: FeatDef[] = FEAT_LIST.map((f) => ({ ...f, ...HALF_ASI[f.id] }));
+
 export const FEAT_MAP: Record<string, FeatDef> = Object.fromEntries(
   FEATS.map((f) => [f.id, f]),
 );
+
+/** 半屬性專長實際 +1 的屬性：固定的直接回傳，可選的要玩家選過才算 */
+export function halfAsiAbility(featId: string | undefined, chosen?: AbilityKey): AbilityKey | undefined {
+  const opts = featId ? FEAT_MAP[featId]?.halfAsi : undefined;
+  if (!opts) return undefined;
+  if (opts.length === 1) return opts[0];
+  return chosen && opts.includes(chosen) ? chosen : undefined;
+}

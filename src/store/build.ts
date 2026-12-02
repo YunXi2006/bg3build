@@ -14,6 +14,8 @@ export interface LevelChoice {
   asi?: [AbilityKey, AbilityKey];
   /** 契術師 3 級的契約恩賜 */
   pactBoon?: PactBoonId;
+  /** 半屬性專長選擇的 +1 屬性 */
+  featAbility?: AbilityKey;
 }
 
 export interface SpellPick {
