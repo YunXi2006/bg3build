@@ -93,7 +93,7 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
         {/* 衍生數值 */}
         <div className="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
           <Stat label="生命值" value={ch.totalLevel > 0 ? `${ch.hp}` : '—'} />
-          <Stat label="基礎 AC" value={`${ch.ac}`} hint={ch.acNote} />
+          <Stat label="AC" value={`${ch.ac}`} hint={ch.acNote} />
           <Stat label="先攻" value={fmt(ch.initiative)} />
           <Stat label="擅長加值" value={`+${ch.profBonus}`} />
           <Stat label="速度" value={`${ch.speed}m`} />

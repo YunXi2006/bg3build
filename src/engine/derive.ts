@@ -8,6 +8,7 @@ import { RACE_MAP } from '../data/races';
 import { FEAT_MAP, halfAsiAbility } from '../data/feats';
 import { SPELL_MAP } from '../data/spells';
 import { breathDice } from '../data/breathWeapons';
+import { armourProficiencies, computeAc, type ArmourProf } from './armour';
 import {
   PACT_BOON_MAP,
   TOME_CANTRIPS,
@@ -62,6 +63,8 @@ export interface DerivedCharacter {
   hp: number;
   ac: number;
   acNote: string;
+  /** 護甲擅長（輕甲／中甲／重甲／盾牌） */
+  armourProfs: ArmourProf[];
   speed: number;
   initiative: number;
   savingThrows: AbilityKey[];
@@ -198,23 +201,32 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   if (draconic) hp += totalLevel;
   hp = Math.max(totalLevel, hp);
 
-  // ---- AC（未著裝備的基礎 AC）----
-  let ac = 10 + mods.DEX;
-  let acNote = '10 + 敏捷';
-  const hasBarb = classLevels.some((c) => c.classId === 'barbarian');
-  const hasMonk = classLevels.some((c) => c.classId === 'monk');
-  if (hasBarb && 10 + mods.DEX + mods.CON > ac) {
-    ac = 10 + mods.DEX + mods.CON;
-    acNote = '無甲防禦：10 + 敏捷 + 體質';
-  }
-  if (hasMonk && 10 + mods.DEX + mods.WIS > ac) {
-    ac = 10 + mods.DEX + mods.WIS;
-    acNote = '無甲防禦：10 + 敏捷 + 感知';
-  }
-  if (draconic && 13 + mods.DEX > ac) {
-    ac = 13 + mods.DEX;
-    acNote = '龍族韌皮：13 + 敏捷';
-  }
+  // ---- AC（護甲、盾牌、無甲防禦）----
+  const featIds = build.levels.map((l) => l.featId).filter((f): f is string => !!f);
+  const armourProfs = armourProficiencies({
+    firstClassId: build.levels[0]?.classId,
+    classLevels,
+    raceId: build.raceId,
+    subraceId: build.subraceId,
+    featIds,
+    favouredEnemyIds: Object.entries(build.subclassChoices ?? {})
+      .filter(([k]) => k.startsWith('skill:fe:'))
+      .flatMap(([, v]) => v),
+  });
+  const levelOf = (id: string) => classLevels.find((c) => c.classId === id)?.level ?? 0;
+  const acResult = computeAc({
+    mods,
+    equipment: build.equipment ?? {},
+    profs: armourProfs,
+    hasBarb: levelOf('barbarian') > 0,
+    hasMonk: levelOf('monk') > 0,
+    draconic,
+    mediumArmourMaster: featIds.includes('medium-armour-master'),
+    hasFightingStyle: levelOf('fighter') >= 1 || levelOf('paladin') >= 2 || levelOf('ranger') >= 2,
+  });
+  const ac = acResult.ac;
+  const acNote = acResult.note;
+  warnings.push(...acResult.warnings);
 
   // ---- 速度 ----
   const race = build.raceId ? RACE_MAP[build.raceId] : undefined;
@@ -474,6 +486,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     hp,
     ac,
     acNote,
+    armourProfs: [...armourProfs],
     speed,
     initiative: mods.DEX,
     savingThrows,

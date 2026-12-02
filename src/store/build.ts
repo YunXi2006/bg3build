@@ -26,6 +26,20 @@ export interface SpellPick {
   book?: string[];
 }
 
+/** 裝備（影響 AC） */
+export interface Equipment {
+  armourId?: string;
+  /** 護甲魔法加值 +0~+3 */
+  armourBonus?: number;
+  shield?: boolean;
+  /** 盾牌魔法加值 +0~+2 */
+  shieldBonus?: number;
+  /** 防禦戰鬥風格（著甲時 AC +1） */
+  defence?: boolean;
+  /** 魔法護甲（法術）：未著甲時 AC = 13 + 敏捷 */
+  mageArmour?: boolean;
+}
+
 export interface BuildState {
   raceId?: string;
   subraceId?: string;
@@ -42,6 +56,8 @@ export interface BuildState {
   spellPicks: Record<string, SpellPick>;
   /** 子職業選擇（死亡領域戲法、魔法秘密、大地類型…），key 見 engine/grants */
   subclassChoices: Record<string, string[]>;
+  /** 舊存檔沒有此欄位 */
+  equipment?: Equipment;
 
   setRace: (raceId?: string, subraceId?: string) => void;
   setSubrace: (subraceId?: string) => void;
@@ -55,6 +71,7 @@ export interface BuildState {
   updateLevel: (index: number, patch: Partial<LevelChoice>) => void;
   toggleSpell: (classId: string, kind: keyof SpellPick, spellId: string) => void;
   setChoice: (key: string, values: string[]) => void;
+  setEquipment: (patch: Partial<Equipment>) => void;
   /** 由分享連結載入完整 Build */
   load: (s: {
     raceId?: string; subraceId?: string; backgroundId?: string;
@@ -63,6 +80,7 @@ export interface BuildState {
     skillIds: string[]; levels: LevelChoice[];
     spellPicks?: Record<string, SpellPick>;
     subclassChoices?: Record<string, string[]>;
+    equipment?: Equipment;
   }) => void;
   reset: () => void;
 }
@@ -131,10 +149,12 @@ export const useBuildStore = create<BuildState>()(
         }),
       setChoice: (key, values) =>
         set((s) => ({ subclassChoices: { ...s.subclassChoices, [key]: values } })),
+      setEquipment: (patch) => set((s) => ({ equipment: { ...s.equipment, ...patch } })),
       load: (s) =>
         set({
           spellPicks: s.spellPicks ?? {},
           subclassChoices: s.subclassChoices ?? {},
+          equipment: s.equipment ?? {},
           raceId: s.raceId,
           subraceId: s.subraceId,
           backgroundId: s.backgroundId,
@@ -156,6 +176,7 @@ export const useBuildStore = create<BuildState>()(
           levels: [],
           spellPicks: {},
           subclassChoices: {},
+          equipment: {},
         }),
     }),
     { name: 'bg3build' },

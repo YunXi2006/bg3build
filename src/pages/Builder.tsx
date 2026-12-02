@@ -9,6 +9,7 @@ import { BACKGROUNDS } from '../data/backgrounds';
 import { CLASSES, CLASS_MAP } from '../data/classes';
 import { SKILL_MAP } from '../data/skills';
 import { FEATS, FEAT_MAP } from '../data/feats';
+import { ARMOURS, ARMOUR_MAP, ARMOUR_TYPE_NAME } from '../data/armour';
 import { ABILITY_NAMES, type AbilityKey } from '../types';
 import CharacterPanel from '../components/CharacterPanel';
 import DprPanel from '../components/DprPanel';
@@ -32,7 +33,7 @@ export default function Builder() {
   const ch = useMemo(
     () => deriveCharacter(build),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [build.raceId, build.subraceId, build.backgroundId, build.abilities, build.bonus2, build.bonus1, build.skillIds, build.levels, build.spellPicks, build.subclassChoices],
+    [build.raceId, build.subraceId, build.backgroundId, build.abilities, build.bonus2, build.bonus1, build.skillIds, build.levels, build.spellPicks, build.subclassChoices, build.equipment],
   );
 
   const share = async () => {
@@ -75,6 +76,7 @@ export default function Builder() {
           <AbilitySection />
           <LevelSection />
           <SkillSection ch={ch} />
+          <EquipmentSection ch={ch} />
           <SpellPicker ch={ch} />
         </div>
         <div className="space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
@@ -279,6 +281,109 @@ function SkillSection({ ch }: { ch: DerivedCharacter }) {
           </div>
         )}
       </div>
+    </section>
+  );
+}
+
+/* ---------- 裝備：護甲／盾牌 ---------- */
+function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
+  const { levels, equipment, setEquipment } = useBuildStore();
+  if (levels.length === 0) return null;
+  const eq = equipment ?? {};
+  const profs = new Set(ch.armourProfs);
+  const armour = eq.armourId ? ARMOUR_MAP[eq.armourId] : undefined;
+  const hasStyle = ch.features.some((f) => f.name === '戰鬥風格');
+  const sel = 'rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-200';
+
+  return (
+    <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+      <h2 className="text-lg font-semibold text-zinc-100">5. 裝備</h2>
+      <p className="mb-3 mt-0.5 text-xs text-zinc-600">
+        護甲擅長：
+        {(['light', 'medium', 'heavy', 'shield'] as const)
+          .filter((p) => profs.has(p))
+          .map((p) => (p === 'shield' ? '盾牌' : ARMOUR_TYPE_NAME[p]))
+          .join('、') || '無'}
+        。未擅長的護甲或盾牌會使攻擊、力量與敏捷檢定具劣勢，且無法施法。
+      </p>
+      <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
+        <label className="flex items-center gap-2">
+          護甲
+          <select
+            value={eq.armourId ?? ''}
+            onChange={(e) => setEquipment({ armourId: e.target.value || undefined })}
+            className={sel}
+          >
+            <option value="">不著甲</option>
+            {(['light', 'medium', 'heavy'] as const).map((t) => (
+              <optgroup key={t} label={`${ARMOUR_TYPE_NAME[t]}${profs.has(t) ? '' : '（未擅長）'}`}>
+                {ARMOURS.filter((a) => a.type === t).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}（AC {a.ac}
+                    {t === 'light' ? ' + 敏捷' : t === 'medium' ? ' + 敏捷，上限 2' : ''}）
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        {armour && (
+          <select
+            value={eq.armourBonus ?? 0}
+            onChange={(e) => setEquipment({ armourBonus: Number(e.target.value) })}
+            className={sel}
+          >
+            {[0, 1, 2, 3].map((n) => <option key={n} value={n}>+{n} 護甲</option>)}
+          </select>
+        )}
+        <label className="flex cursor-pointer items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={!!eq.shield}
+            onChange={(e) => setEquipment({ shield: e.target.checked })}
+            className="accent-amber-500"
+          />
+          盾牌（+2）{!profs.has('shield') && <span className="text-red-400/80">未擅長</span>}
+        </label>
+        {eq.shield && (
+          <select
+            value={eq.shieldBonus ?? 0}
+            onChange={(e) => setEquipment({ shieldBonus: Number(e.target.value) })}
+            className={sel}
+          >
+            {[0, 1, 2].map((n) => <option key={n} value={n}>+{n} 盾牌</option>)}
+          </select>
+        )}
+        {hasStyle && armour && (
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={!!eq.defence}
+              onChange={(e) => setEquipment({ defence: e.target.checked })}
+              className="accent-amber-500"
+            />
+            防禦戰鬥風格（+1）
+          </label>
+        )}
+        {!armour && (
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={!!eq.mageArmour}
+              onChange={(e) => setEquipment({ mageArmour: e.target.checked })}
+              className="accent-amber-500"
+            />
+            魔法護甲（13 + 敏捷）
+          </label>
+        )}
+      </div>
+      <p className="mt-2 text-sm text-zinc-300">
+        AC <b className="text-amber-300">{ch.ac}</b>
+        <span className="ml-2 text-xs text-zinc-500">{ch.acNote}</span>
+        {armour?.stealthDis && !(armour.type === 'medium' && ch.features.some((f) => f.name === '專長：中甲大師')) && (
+          <span className="ml-2 text-xs text-zinc-500">・隱匿檢定劣勢</span>
+        )}
+      </p>
     </section>
   );
 }

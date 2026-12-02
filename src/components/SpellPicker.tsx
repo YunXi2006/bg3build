@@ -55,7 +55,7 @@ export default function SpellPicker({ ch }: { ch: DerivedCharacter }) {
 
   return (
     <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
-      <h2 className="text-lg font-semibold text-zinc-100">5. 法術選擇</h2>
+      <h2 className="text-lg font-semibold text-zinc-100">6. 法術選擇</h2>
       <p className="mb-3 mt-0.5 text-xs text-zinc-600">點擊法術加入或移除，滑鼠移到法術上可看說明。</p>
       <div className="space-y-4">
         {hasRace && (

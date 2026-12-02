@@ -1,7 +1,7 @@
 // Build 狀態 ↔ 分享連結的序列化
 
 import type { AbilityKey } from '../types';
-import type { BuildState, LevelChoice, SpellPick } from './build';
+import type { BuildState, Equipment, LevelChoice, SpellPick } from './build';
 
 const ABILITY_ORDER: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
@@ -18,12 +18,14 @@ interface ShareData {
   sp?: Record<string, [string[], string[]] | [string[], string[], string[]]>;
   /** 子職業選擇 */
   sc?: Record<string, string[]>;
+  /** 裝備 */
+  eq?: Equipment;
 }
 
 export type SharableBuild = Pick<
   BuildState,
   'raceId' | 'subraceId' | 'backgroundId' | 'abilities' | 'bonus2' | 'bonus1' | 'skillIds' | 'levels'
-> & { spellPicks?: Record<string, SpellPick>; subclassChoices?: Record<string, string[]> };
+> & { spellPicks?: Record<string, SpellPick>; subclassChoices?: Record<string, string[]>; equipment?: Equipment };
 
 export function encodeBuild(s: SharableBuild): string {
   const data: ShareData = {
@@ -46,6 +48,10 @@ export function encodeBuild(s: SharableBuild): string {
     Object.entries(s.subclassChoices ?? {}).filter(([, v]) => v.length > 0),
   );
   if (Object.keys(sc).length) data.sc = sc;
+  const eq = Object.fromEntries(
+    Object.entries(s.equipment ?? {}).filter(([, v]) => v !== undefined && v !== false && v !== 0),
+  ) as Equipment;
+  if (Object.keys(eq).length) data.eq = eq;
   const json = JSON.stringify(data);
   // UTF-8 安全的 base64（URL 友善字元）
   return btoa(String.fromCharCode(...new TextEncoder().encode(json)))
@@ -76,6 +82,7 @@ export function decodeBuild(code: string): SharableBuild | null {
         .slice(0, 12),
       spellPicks: decodeSpellPicks(data.sp),
       subclassChoices: decodeChoices(data.sc),
+      equipment: decodeEquipment(data.eq),
     };
   } catch {
     return null;
@@ -105,6 +112,21 @@ function decodeChoices(sc: unknown): Record<string, string[]> {
     if (Array.isArray(v)) out[k] = v.filter((x): x is string => typeof x === 'string');
   }
   return out;
+}
+
+function decodeEquipment(eq: unknown): Equipment {
+  if (!eq || typeof eq !== 'object') return {};
+  const e = eq as Record<string, unknown>;
+  const num = (v: unknown, max: number) =>
+    typeof v === 'number' ? Math.max(0, Math.min(max, Math.round(v))) : undefined;
+  return {
+    armourId: typeof e.armourId === 'string' ? e.armourId : undefined,
+    armourBonus: num(e.armourBonus, 3),
+    shield: e.shield === true,
+    shieldBonus: num(e.shieldBonus, 2),
+    defence: e.defence === true,
+    mageArmour: e.mageArmour === true,
+  };
 }
 
 function clampScore(n: unknown): number {
