@@ -172,16 +172,16 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           : Math.max(ch.mods.STR, ch.mods.DEX);
 
     const dice = weaponId === 'unarmed' ? detect.monkDie : weapon.dice;
-    const powerAttackOk = usePowerAttack && (weapon.ranged ? detect.hasSharpshooter : detect.hasGwm && weapon.heavy);
+    // 巨武器大師（重型近戰）／神射手（遠程）：−5 命中、+10 傷害
+    const powerAvailable = weapon.ranged ? detect.hasSharpshooter : detect.hasGwm && !!weapon.heavy;
+    const powerAttackOk = usePowerAttack && powerAvailable;
 
     let flat = abilityMod + weaponBonus;
     if (useRage && detect.hasBarb && !weapon.ranged) flat += detect.rageBonus;
     if (style === 'duelling' && !weapon.ranged && !weapon.twoHanded) flat += 2;
-    if (powerAttackOk) flat += 10;
 
     let atkBonus = abilityMod + ch.profBonus + weaponBonus;
     if (style === 'archery' && weapon.ranged) atkBonus += 2;
-    if (powerAttackOk) atkBonus -= 5;
 
     const perHit: string[] = [];
     if (buffActive && buffDef) {
@@ -195,9 +195,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         ? smiteSpellDice(smiteSpellDef, SPELL_MAP[smiteSpellDef.spellId].level, effSmiteSpellSlot)
         : undefined;
 
-    const calc = (ac: number) =>
+    const calcWith = (ac: number, power: boolean) =>
       weaponDpr({
-        attackBonus: atkBonus,
+        attackBonus: atkBonus - (power ? 5 : 0),
         targetAC: ac,
         adv,
         critRange: detect.critRange,
@@ -205,7 +205,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         bonusAttacks,
         weaponDice: dice,
         rerollLow: style === 'gwf' && !!weapon.twoHanded && !weapon.ranged,
-        flatBonus: flat,
+        flatBonus: flat + (power ? 10 : 0),
         perHitDice: perHit.join('+'),
         oncePerTurnDice: detect.sneakDice,
         extraCritDies: weapon.ranged ? 0 : detect.brutalDies,
@@ -216,8 +216,22 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         mainExtraDice: fangs ? '1d10' : undefined,
         bonusExtraDice: fangs ? '1d4' : undefined,
       });
+    const calc = (ac: number) => calcWith(ac, powerAttackOk);
 
-    return { atkBonus, calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks };
+    // −5/+10 是否划算：目前 AC 的差值，以及從低 AC 往上仍然划算的最高 AC。
+    // 到了只有骰出 20 才命中的極高 AC，+10 又會變回划算，那段沒有實際意義，所以遇到第一個不划算就停。
+    let power: { gain: number; breakEven: number | null } | undefined;
+    if (powerAvailable) {
+      const diff = (ac: number) => calcWith(ac, true).dpr - calcWith(ac, false).dpr;
+      let breakEven: number | null = null;
+      for (let ac = 1; ac <= 30 && diff(ac) > 0; ac++) breakEven = ac;
+      power = { gain: diff(targetAC), breakEven };
+    }
+
+    return {
+      atkBonus: atkBonus - (powerAttackOk ? 5 : 0),
+      calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks, power,
+    };
   }, [fangsActive, weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
   /* ---------- 法術 DPR ---------- */
@@ -482,6 +496,14 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               />
             )}
           </div>
+          {weaponResult.power && (
+            <PowerAttackHint
+              gain={weaponResult.power.gain}
+              breakEven={weaponResult.power.breakEven}
+              targetAC={targetAC}
+              on={weaponResult.powerAttackOk}
+            />
+          )}
           <div className="space-y-1.5 rounded-md bg-sky-500/5 px-2 py-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sky-300/90">法術增益</span>
@@ -720,6 +742,38 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     </div>
     <ComparePanel current={compareCurve} />
     </>
+  );
+}
+
+/** 巨武器大師／神射手 −5/+10 是否划算 */
+function PowerAttackHint({ gain, breakEven, targetAC, on }: {
+  gain: number; breakEven: number | null; targetAC: number; on: boolean;
+}) {
+  const worth = gain > 0.05;
+  const even = Math.abs(gain) <= 0.05;
+  const verdict = even ? '差不多' : worth ? '划算' : '不划算';
+  const advice = even
+    ? ''
+    : worth === on
+      ? '（目前設定正確）'
+      : worth ? '，建議開啟' : '，建議關閉';
+  return (
+    <div className={`rounded-md px-2 py-1.5 ${worth ? 'bg-emerald-500/10' : even ? 'bg-zinc-800/60' : 'bg-red-500/10'}`}>
+      <span className="text-zinc-300">
+        −5/+10 對 AC {targetAC}：
+        <b className={worth ? 'text-emerald-300' : even ? 'text-zinc-200' : 'text-red-300'}>
+          {verdict}（{gain >= 0 ? '+' : ''}{fmt1(gain)} DPR）
+        </b>
+        {advice}
+      </span>
+      <span className="ml-1 text-zinc-500">
+        {breakEven === null
+          ? '・任何 AC 都不划算'
+          : breakEven >= 30
+            ? '・任何 AC 都划算'
+            : `・目標 AC ${breakEven} 以下划算`}
+      </span>
+    </div>
   );
 }
 
