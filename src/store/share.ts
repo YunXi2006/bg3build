@@ -14,8 +14,8 @@ interface ShareData {
   b1?: AbilityKey;
   sk: string[];
   lv: LevelChoice[];
-  /** 法術選擇：classId → [戲法, 法術] */
-  sp?: Record<string, [string[], string[]]>;
+  /** 法術選擇：classId → [戲法, 法術, 法術書] */
+  sp?: Record<string, [string[], string[]] | [string[], string[], string[]]>;
   /** 子職業選擇 */
   sc?: Record<string, string[]>;
 }
@@ -36,9 +36,10 @@ export function encodeBuild(s: SharableBuild): string {
     sk: s.skillIds,
     lv: s.levels,
   };
-  const sp: Record<string, [string[], string[]]> = {};
+  const sp: NonNullable<ShareData['sp']> = {};
   for (const [cls, pick] of Object.entries(s.spellPicks ?? {})) {
-    if (pick.cantrips.length || pick.spells.length) sp[cls] = [pick.cantrips, pick.spells];
+    if (pick.book) sp[cls] = [pick.cantrips, pick.spells, pick.book];
+    else if (pick.cantrips.length || pick.spells.length) sp[cls] = [pick.cantrips, pick.spells];
   }
   if (Object.keys(sp).length) data.sp = sp;
   const sc = Object.fromEntries(
@@ -88,7 +89,11 @@ function decodeSpellPicks(sp: unknown): Record<string, SpellPick> {
     Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
   for (const [cls, pair] of Object.entries(sp as Record<string, unknown>)) {
     if (!Array.isArray(pair)) continue;
-    out[cls] = { cantrips: strings(pair[0]), spells: strings(pair[1]) };
+    out[cls] = {
+      cantrips: strings(pair[0]),
+      spells: strings(pair[1]),
+      ...(Array.isArray(pair[2]) ? { book: strings(pair[2]) } : {}),
+    };
   }
   return out;
 }

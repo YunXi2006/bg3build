@@ -173,6 +173,13 @@ export const SUBCLASS_SPELLS: Record<string, SubclassSpellDef> = {
     choices: [{ id: 'secrets6', level: 6, count: 2, label: '額外魔法祕密（3 環以下、非吟遊詩人法術）', pool: { anyClass: true, minLevel: 0, maxLevel: 3, excludeClass: 'bard' } }],
   },
 
+  /* ---------- 詭術師：免費的法師之手 ---------- */
+  'rogue:arcane-trickster': {
+    name: '詭術師', kind: 'always',
+    grants: [g(3, 'mage-hand')],
+    note: '法師之手免費獲得，不佔戲法名額。',
+  },
+
   /* ---------- 非施法職業 ---------- */
   'monk:shadow': {
     name: '暗影之道', kind: 'always', ability: 'WIS',

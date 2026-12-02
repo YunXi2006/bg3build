@@ -127,9 +127,23 @@ function CasterCard({
         : s.level === activeTab),
   );
 
-  const chosen = byLevel([...known.cantrips, ...known.spells]);
+  // 法師：清單點擊＝學進／移出法術書；法術書點擊＝切換準備
+  const isWizard = caster.spellbook !== undefined;
+  const book = known.book ?? [];
+  const scrollCount = isWizard ? Math.max(0, book.length - caster.spellbook!) : 0;
+  const preparedFull = known.spells.length >= caster.spells;
+  // 魔能騎士／詭術師：限定學派以外的法術數
+  const rule = caster.schoolRule;
+  const outside = (s: SpellDef) => !!rule && s.level > 0 && !rule.schools.includes(s.school);
+  const otherCount = rule ? known.spells.filter((id) => outside(SPELL_MAP[id])).length : 0;
+
+  const chosen = byLevel(isWizard ? known.cantrips : [...known.cantrips, ...known.spells]);
   const toggle = (s: SpellDef) =>
-    toggleSpell(caster.classId, s.level === 0 ? 'cantrips' : 'spells', s.id);
+    toggleSpell(
+      caster.classId,
+      s.level === 0 ? 'cantrips' : isWizard ? 'book' : 'spells',
+      s.id,
+    );
 
   return (
     <div className="rounded-lg border border-zinc-800/70 bg-zinc-900/50 p-3">
@@ -145,12 +159,24 @@ function CasterCard({
 
       <div className="mt-1.5 flex flex-wrap gap-3 text-sm">
         {caster.cantrips > 0 && <Counter label="戲法" n={known.cantrips.length} max={caster.cantrips} />}
+        {isWizard && (
+          <span className="text-zinc-400">
+            法術書 {book.length}
+            <span className="text-zinc-600">
+              （升級可學 {caster.spellbook}
+              {scrollCount > 0 && `，其中 ${scrollCount} 個視為抄寫卷軸`}）
+            </span>
+          </span>
+        )}
         {caster.spells > 0 && (
           <Counter
             label={caster.mode === 'known' ? '法術' : '準備法術'}
             n={known.spells.length}
             max={caster.spells}
           />
+        )}
+        {rule && (
+          <Counter label={`${rule.schools.join('、')}以外`} n={otherCount} max={rule.maxOther} />
         )}
       </div>
       {caster.note && <p className="mt-1 text-xs text-zinc-600">{caster.note}</p>}
@@ -170,6 +196,47 @@ function CasterCard({
               <span className="text-amber-400/60">{levelLabel(s.level)}</span> {s.name} ×
             </button>
           ))}
+        </div>
+      )}
+
+      {/* 法師法術書：點名稱切換準備，× 移出法術書 */}
+      {isWizard && book.length > 0 && (
+        <div className="mt-2">
+          <div className="mb-1 text-[11px] text-zinc-500">法術書（點名稱切換是否準備）</div>
+          <div className="flex flex-wrap gap-1.5">
+            {byLevel(book).map((s) => {
+              const prepared = known.spells.includes(s.id);
+              const canPrepare = prepared || !preparedFull;
+              return (
+                <span
+                  key={s.id}
+                  className={`flex items-center rounded text-xs ${
+                    prepared ? 'bg-amber-500/25 text-amber-200' : 'bg-zinc-800 text-zinc-400'
+                  }`}
+                >
+                  <button
+                    onClick={() => toggleSpell(caster.classId, 'spells', s.id)}
+                    disabled={!canPrepare}
+                    title={`${s.desc}（${prepared ? '點擊取消準備' : canPrepare ? '點擊準備' : '準備數已滿'}）`}
+                    className={`px-2 py-0.5 ${canPrepare ? '' : 'cursor-not-allowed opacity-60'}`}
+                  >
+                    <span className={prepared ? 'text-amber-400/60' : 'text-zinc-600'}>
+                      {levelLabel(s.level)}
+                    </span>{' '}
+                    {s.name}
+                    {prepared && <span className="ml-1 text-[10px]">已準備</span>}
+                  </button>
+                  <button
+                    onClick={() => toggleSpell(caster.classId, 'book', s.id)}
+                    title="移出法術書"
+                    className="border-l border-zinc-700/60 px-1.5 py-0.5 hover:text-red-300"
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -217,27 +284,46 @@ function CasterCard({
             );
           }
           const isCantrip = s.level === 0;
-          const on = (isCantrip ? known.cantrips : known.spells).includes(s.id);
+          const inBook = !isCantrip && isWizard && book.includes(s.id);
+          const on = isCantrip
+            ? known.cantrips.includes(s.id)
+            : isWizard
+              ? inBook
+              : known.spells.includes(s.id);
+          // 法師法術書沒有上限（超過升級數量視為抄寫卷軸）
           const full = isCantrip
             ? known.cantrips.length >= caster.cantrips
-            : known.spells.length >= caster.spells;
+            : isWizard
+              ? false
+              : known.spells.length >= caster.spells || (outside(s) && otherCount >= rule!.maxOther);
           const disabled = !on && full;
+          const prepared = inBook && known.spells.includes(s.id);
           return (
             <button
               key={s.id}
               onClick={() => toggle(s)}
               disabled={disabled}
-              title={spellTitle(s)}
+              title={
+                isWizard && !isCantrip
+                  ? `${spellTitle(s)}（${inBook ? '點擊移出法術書' : '點擊學進法術書'}）`
+                  : spellTitle(s)
+              }
               className={`rounded-md px-2 py-1 text-xs transition-colors ${
-                on
+                prepared
                   ? 'bg-amber-500/25 text-amber-200'
-                  : disabled
-                    ? 'cursor-not-allowed bg-zinc-800/40 text-zinc-600'
-                    : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                  : on
+                    ? isWizard
+                      ? 'border border-amber-500/40 text-amber-200/80'
+                      : 'bg-amber-500/25 text-amber-200'
+                    : disabled
+                      ? 'cursor-not-allowed bg-zinc-800/40 text-zinc-600'
+                      : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
               }`}
             >
               {q && <span className="text-zinc-500">{levelLabel(s.level)} </span>}
               {s.name}
+              {inBook && <span className="ml-1 text-[10px] text-amber-400/70">{prepared ? '已準備' : '書中'}</span>}
+              {outside(s) && <span className="ml-1 text-[10px] text-sky-300/80">其他學派</span>}
               {expanded.has(s.id) && !s.classes.includes(caster.listClassId) && (
                 <span className="ml-1 text-[10px] text-sky-300/80">宗主</span>
               )}

@@ -1,6 +1,6 @@
 // BG3 法術習得規則：戲法數、已知／準備法術數、可習得的最高環位
 
-import type { AbilityKey, CasterType } from '../types';
+import type { AbilityKey, CasterType, SpellSchool } from '../types';
 import { CLASS_MAP } from '../data/classes';
 import { PACT_MAGIC } from '../data/progressions';
 
@@ -29,8 +29,21 @@ export interface CasterInfo {
   cantrips: number;
   spells: number;
   maxSpellLevel: number;
+  /** 法師：升級時學進法術書的數量（超出部分視為抄寫卷軸） */
+  spellbook?: number;
+  /** 魔能騎士／詭術師：限定學派，以及目前最多能有幾個「其他學派」法術 */
+  schoolRule?: { schools: SpellSchool[]; maxOther: number };
   note?: string;
 }
+
+/**
+ * 三分之一施法者的學派限制（BG3）：3、8 級各一個任意學派的選擇，
+ * 之後每次「替換法術」都能換成任意學派，所以上限隨等級放寬
+ */
+const SCHOOL_RULES: Record<string, { schools: SpellSchool[]; anyAt: number[]; swapsAt: number[] }> = {
+  'eldritch-knight': { schools: ['防護', '塑能'], anyAt: [3, 8], swapsAt: [4, 5, 6, 7, 8, 9, 10, 11, 12] },
+  'arcane-trickster': { schools: ['惑控', '幻術'], anyAt: [3, 8], swapsAt: [4, 5, 6, 7, 8, 9, 12] },
+};
 
 const isThirdSubclass = (c: ClassLevelEntry) =>
   !!c.subclassId && c.subclassId in THIRD_CASTER_SUBCLASSES;
@@ -57,7 +70,8 @@ const CANTRIPS: Record<string, [number, number][]> = {
   warlock: [[1, 2], [4, 3], [10, 4]],
   wizard: [[1, 3], [4, 4], [10, 5]],
   'eldritch-knight': [[3, 2], [10, 3]],
-  'arcane-trickster': [[3, 3], [10, 4]],
+  // 法師之手另外免費給（見 subclassSpells），不算在此
+  'arcane-trickster': [[3, 2], [10, 3]],
 };
 
 /** 已知法術數（索引 = 職業等級-1） */
@@ -67,14 +81,15 @@ const KNOWN: Record<string, number[]> = {
   sorcerer: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12],
   warlock: [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11],
   ranger: [0, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7],
-  third: [0, 0, 3, 4, 4, 4, 5, 6, 6, 7, 8, 8],
+  'eldritch-knight': [0, 0, 3, 4, 4, 4, 6, 7, 7, 8, 9, 9],
+  'arcane-trickster': [0, 0, 3, 4, 4, 4, 5, 6, 6, 7, 8, 8],
 };
 
 const NOTES: Record<string, string> = {
-  wizard: 'BG3 法師需先把法術抄進法術書（每升一級學 2 個，可再抄卷軸），這裡簡化成直接從法師法術表準備。',
+  wizard: '點清單把法術學進法術書（1 級 6 個，之後每級 2 個；超過的視為抄寫卷軸，每環 50 金幣），再點上方的法術書切換要準備哪些。',
   warlock: '11 級的神秘奧識（6 環，每長休一次）在下方另外選擇，不佔法術名額。',
-  'eldritch-knight': '遊戲中大多限定防護與塑能學派（部分等級可任選），這裡不強制。',
-  'arcane-trickster': '遊戲中大多限定惑控與幻術學派（部分等級可任選），這裡不強制。',
+  'eldritch-knight': '法術限定防護與塑能學派；3、8 級各可選一個任意學派，之後每級的替換法術也能換成任意學派。',
+  'arcane-trickster': '法術限定惑控與幻術學派；3、8 級各可選一個任意學派，之後部分等級的替換法術也能換成任意學派。法師之手免費獲得。',
 };
 
 /** 以單一職業進度計算可習得的最高環位（兼職時法術位共用，但習得上限各自計算） */
@@ -111,7 +126,7 @@ export function getCasterInfo(
   let mode: 'known' | 'prepared' = 'known';
   let spells: number;
   if (third) {
-    spells = KNOWN.third[c.level - 1] ?? 0;
+    spells = KNOWN[ruleKey]?.[c.level - 1] ?? 0;
   } else if (KNOWN[c.classId]) {
     spells = KNOWN[c.classId][c.level - 1] ?? 0;
   } else {
@@ -124,6 +139,13 @@ export function getCasterInfo(
   if (maxSpellLevel === 0) spells = 0;
   if (cantrips === 0 && spells === 0) return null;
 
+  const rule = third ? SCHOOL_RULES[ruleKey] : undefined;
+  const schoolRule = rule && {
+    schools: rule.schools,
+    maxOther:
+      rule.anyAt.filter((lv) => lv <= c.level).length + rule.swapsAt.filter((lv) => lv <= c.level).length,
+  };
+
   return {
     classId: c.classId,
     className: third ? `${cls.name}（${THIRD_CASTER_SUBCLASSES[c.subclassId!]}）` : cls.name,
@@ -135,6 +157,8 @@ export function getCasterInfo(
     cantrips,
     spells,
     maxSpellLevel,
+    ...(c.classId === 'wizard' ? { spellbook: 6 + 2 * (c.level - 1) } : {}),
+    ...(schoolRule ? { schoolRule } : {}),
     note: NOTES[ruleKey],
   };
 }

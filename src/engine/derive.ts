@@ -73,7 +73,15 @@ export interface DerivedCharacter {
   /** 各施法職業的習得規則 */
   casters: CasterInfo[];
   /** 目前生效的已選法術（已排除超出環位上限或不屬於該法術表的） */
-  knownSpells: { classId: string; className: string; cantrips: string[]; spells: string[] }[];
+  knownSpells: {
+    classId: string;
+    className: string;
+    cantrips: string[];
+    /** 已知法術，或準備的法術 */
+    spells: string[];
+    /** 法師的法術書 */
+    book?: string[];
+  }[];
   /** 子職業等來源賦予的法術（常備或擴充法術表） */
   grantedSpells: GrantedSpellGroup[];
   spellChoices: SpellChoiceState[];
@@ -308,13 +316,34 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     };
     // 已是常備法術的就不佔選擇名額
     const cantrips = picks.cantrips.filter((id) => !always.has(id) && valid(id, true));
-    const spells = picks.spells.filter((id) => !always.has(id) && valid(id, false));
+    // 法師：法術書；準備的法術必須在法術書裡
+    const book =
+      c.spellbook !== undefined
+        ? (picks.book ?? picks.spells).filter((id) => !always.has(id) && valid(id, false))
+        : undefined;
+    const spells = picks.spells.filter(
+      (id) => !always.has(id) && valid(id, false) && (!book || book.includes(id)),
+    );
+    if (c.schoolRule) {
+      const other = spells.filter((id) => !c.schoolRule!.schools.includes(SPELL_MAP[id].school)).length;
+      if (other > c.schoolRule.maxOther) {
+        warnings.push(
+          `${c.className}：${c.schoolRule.schools.join('、')}以外的法術有 ${other} 個，目前最多 ${c.schoolRule.maxOther} 個。`,
+        );
+      }
+    }
     const rest = [...picks.cantrips, ...picks.spells].filter((id) => !always.has(id));
     const offList = rest.filter((id) => {
       const s = SPELL_MAP[id];
       return !s || !(s.classes.includes(c.listClassId) || expanded.has(id));
     }).length;
-    const inactive = rest.length - cantrips.length - spells.length - offList;
+    const notInBook = book
+      ? picks.spells.filter((id) => !always.has(id) && valid(id, false) && !book.includes(id)).length
+      : 0;
+    if (notInBook > 0) {
+      warnings.push(`${c.className}：有 ${notInBook} 個準備的法術不在法術書中，暫不生效。`);
+    }
+    const inactive = rest.length - cantrips.length - spells.length - offList - notInBook;
     if (offList > 0) {
       warnings.push(`${c.className}：有 ${offList} 個已選法術不在目前可用的法術表中（例如更換了子職業），暫不生效。`);
     }
@@ -327,7 +356,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     if (inactive > 0) {
       warnings.push(`${c.className}：有 ${inactive} 個已選法術超出目前可用環位，暫不生效。`);
     }
-    return { classId: c.classId, className: c.className, cantrips, spells };
+    return { classId: c.classId, className: c.className, cantrips, spells, ...(book ? { book } : {}) };
   });
 
   // ---- 每個可施放法術的 DC／攻擊加值 ----

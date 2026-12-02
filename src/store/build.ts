@@ -18,7 +18,10 @@ export interface LevelChoice {
 
 export interface SpellPick {
   cantrips: string[];
+  /** 已知法術，或（準備型施法者）準備的法術 */
   spells: string[];
+  /** 法師的法術書；舊資料沒有時視同 spells */
+  book?: string[];
 }
 
 export interface BuildState {
@@ -116,11 +119,13 @@ export const useBuildStore = create<BuildState>()(
       toggleSpell: (classId, kind, spellId) =>
         set((s) => {
           const cur = s.spellPicks[classId] ?? { cantrips: [], spells: [] };
-          const list = cur[kind];
-          const nextList = list.includes(spellId)
-            ? list.filter((x) => x !== spellId)
-            : [...list, spellId];
-          return { spellPicks: { ...s.spellPicks, [classId]: { ...cur, [kind]: nextList } } };
+          const list = kind === 'book' ? cur.book ?? cur.spells : cur[kind];
+          const removing = list.includes(spellId);
+          const nextList = removing ? list.filter((x) => x !== spellId) : [...list, spellId];
+          const next: SpellPick = { ...cur, [kind]: nextList };
+          // 從法術書移除的法術也不能再準備
+          if (kind === 'book' && removing) next.spells = cur.spells.filter((x) => x !== spellId);
+          return { spellPicks: { ...s.spellPicks, [classId]: next } };
         }),
       setChoice: (key, values) =>
         set((s) => ({ subclassChoices: { ...s.subclassChoices, [key]: values } })),
