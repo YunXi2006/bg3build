@@ -429,6 +429,19 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   // 風暴術士 6 級「風暴之心」：施放閃電／雷鳴法術後，6 公尺內敵人受（術士等級 ÷ 2）傷害
   const storm = classLevels.find((c) => c.classId === 'sorcerer' && c.subclassId === 'storm');
   const stormHeart = storm && storm.level >= 6 ? Math.floor(storm.level / 2) : undefined;
+  if (storm && stormHeart) {
+    features.push({
+      name: '風暴之心', source: '術士', level: 6,
+      desc: `抵抗閃電與雷鳴傷害；施放 1 環以上的閃電或雷鳴法術後，6 公尺內敵人各受 ${stormHeart} 點閃電或雷鳴傷害（術士等級 ÷ 2）。`,
+    });
+  }
+  // 風暴術士 11 級「風暴之怒」（遊戲 Progressions：StormSorcery 11 級 StormsFury）
+  if (storm && storm.level >= 11) {
+    features.push({
+      name: '風暴之怒', source: '術士', level: 11,
+      desc: `被近戰攻擊命中時，以反應對攻擊者造成 ${storm.level} 點閃電傷害（術士等級），力量豁免檢定失敗則被推開 6 公尺。屬於反擊，不計入每回合期望傷害。`,
+    });
+  }
 
   // ---- 法術位（多職業合算規則）----
   let sharedSlots: number[] = [0, 0, 0, 0, 0, 0];

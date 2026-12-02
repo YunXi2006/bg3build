@@ -22,7 +22,7 @@ export const DISCIPLINES: SpellDef[] = [
   D({
     id: 'fangs-of-the-fire-snake', name: '火蛇利牙', nameEn: 'Fangs of the Fire Snake', level: 1, school: '塑能', kiCost: 1,
     concentration: false, attack: 'none',
-    desc: '6 公尺徒手攻擊，命中額外 1d10 火焰；本回合之後的近戰命中再 +1d4 火焰。（依徒手攻擊計算，未列入法術 DPR）',
+    desc: '6 公尺徒手攻擊，命中額外 1d10 火焰；本回合之後的近戰命中再 +1d4 火焰。（DPR 在武器模式選徒手打擊後開啟）',
   }),
   D({
     id: 'fist-of-four-thunders', name: '四雷拳', nameEn: 'Fist of Four Thunders', level: 1, school: '塑能', kiCost: 2,
@@ -41,7 +41,7 @@ export const DISCIPLINES: SpellDef[] = [
     desc: '強風推開範圍內的生物並使其失衡，吹散雲霧（同造風術）。',
   }),
   D({
-    id: 'shaping-of-the-ice', name: '塑冰術', nameEn: 'Shaping of the Ice', level: 1, school: '咒法',
+    id: 'shaping-of-the-ice', name: '塑冰術', nameEn: 'Shaping of the Ice', level: 1, school: '咒法', kiCost: 1,
     concentration: false, attack: 'none',
     desc: '造出可攀爬的冰塊。',
   }),

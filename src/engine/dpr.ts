@@ -54,6 +54,9 @@ export interface WeaponAttackInput {
   perHitDice: string;
   /** 每回合一次的傷害骰（偷襲） */
   oncePerTurnDice: string;
+  /** 只加在主要攻擊／附贈行動攻擊的傷害骰（火蛇利牙：主攻擊 +1d10、之後 +1d4） */
+  mainExtraDice?: string;
+  bonusExtraDice?: string;
   /** 致命一擊時額外武器骰數（兇蠻致命一擊 1、半獸人蠻性 1，可疊加） */
   extraCritDies: number;
   /** 至聖斬 */
@@ -113,7 +116,14 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
 
   const perAttack = pHit * (wAvg + perHitAvg + input.flatBonus) + pCrit * critExtra;
   const totalAttacks = input.attacks + input.bonusAttacks;
-  let dpr = perAttack * totalAttacks;
+  // 只加在部分攻擊的額外骰（致命一擊時骰數加倍）
+  const extraOf = (d?: string) => {
+    const t = parseDice(d || '');
+    return pHit * diceAvg(t) + pCrit * diceOnlyAvg(t);
+  };
+  let dpr =
+    (perAttack + extraOf(input.mainExtraDice)) * input.attacks +
+    (perAttack + extraOf(input.bonusExtraDice)) * input.bonusAttacks;
 
   // 偷襲：每回合一次，以「至少命中一次」的機率計算
   const note: string[] = [];

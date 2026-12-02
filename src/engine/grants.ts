@@ -215,7 +215,8 @@ export function deriveGrants(
       for (const ch of def.choices ?? []) {
         if (ch.level > c.level) continue;
         const ck = `${c.classId}:${ch.id}`;
-        const options = poolOf(ch, c);
+        // 同一來源已取得（固定給予或前面的選擇）的不能再選一次，如元素修行不可重複
+        const options = poolOf(ch, c).filter((id) => !spellIds.includes(id));
         const selected = (choices[ck] ?? []).filter((id) => options.includes(id));
         spellChoices.push({
           key: ck, classId: c.classId, source: def.name, label: ch.label, count: ch.count, options, selected,

@@ -33,6 +33,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [smiteSpellId, setSmiteSpellId] = useState('');
   const [smiteSpellSlot, setSmiteSpellSlot] = useState(0);
   const [useChaWeapon, setUseChaWeapon] = useState(true);
+  const [useFangs, setUseFangs] = useState(false);
   const [bonusAttacks, setBonusAttacks] = useState(0);
   const [smiteMode, setSmiteMode] = useState<SmiteMode | 'none'>('none');
   const [smiteSlot, setSmiteSlot] = useState(1);
@@ -143,11 +144,18 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             : '';
   const smiteSpellActive = !!smiteSpellDef && !smiteSpellProblem;
 
+  const hasFangs = 'fangs-of-the-fire-snake' in ch.spellStats;
+  const fangsActive = hasFangs && useFangs && weaponId === 'unarmed';
+
   /* ---------- 武器 DPR ---------- */
   const weaponResult = useMemo(() => {
     if (!weapon || ch.totalLevel === 0) return null;
     const chaWeapon = detect.chaWeapon && useChaWeapon && weaponId !== 'unarmed';
-    const attacks = chaWeapon && detect.pactExtraAttack ? Math.max(detect.attacks, 2) : detect.attacks;
+    // 火蛇利牙是獨立的動作，不是攻擊動作：只打一次（+1d10 火焰），之後的附贈行動徒手打擊 +1d4 火焰
+    const fangs = fangsActive;
+    const attacks = fangs
+      ? 1
+      : chaWeapon && detect.pactExtraAttack ? Math.max(detect.attacks, 2) : detect.attacks;
     const abilityMod = chaWeapon
       ? ch.mods.CHA
       : weapon.ability === 'STR' ? ch.mods.STR
@@ -196,10 +204,12 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           ? { mode: smiteMode as SmiteMode, dice: smiteDice(effSmiteSlot!, smiteVsUndead) }
           : undefined,
         smiteSpellDice: spellSmite,
+        mainExtraDice: fangs ? '1d10' : undefined,
+        bonusExtraDice: fangs ? '1d4' : undefined,
       });
 
     return { atkBonus, calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks };
-  }, [weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
+  }, [fangsActive, weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
   /* ---------- 法術 DPR ---------- */
   // 已選的傷害法術排前面，其次是可用法術表中的其他傷害法術
@@ -389,6 +399,14 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             {detect.hasBarb && (
               <Toggle checked={useRage} onChange={setUseRage} label={`狂暴 +${detect.rageBonus}`} />
             )}
+            {hasFangs && (
+              <Toggle
+                checked={useFangs}
+                onChange={setUseFangs}
+                label="火蛇利牙（1 氣）"
+                disabled={weaponId !== 'unarmed'}
+              />
+            )}
             {(detect.hasGwm || detect.hasSharpshooter) && (
               <Toggle
                 checked={usePowerAttack}
@@ -522,6 +540,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             命中加值 <b className="text-zinc-300">+{weaponResult.atkBonus}</b>・
             攻擊次數 <b className="text-zinc-300">{weaponResult.attacks + bonusAttacks}</b>
             {weaponResult.attacks > detect.attacks && <>（加深魔契）</>}
+            {fangsActive && (
+              <>（火蛇利牙取代攻擊動作：主攻擊 +1d10 火焰，附贈行動攻擊各 +1d4 火焰）</>
+            )}
             {detect.sneakDice && <>・偷襲 <b className="text-zinc-300">{detect.sneakDice}</b></>}
             {detect.critRange < 20 && <>・致命一擊 <b className="text-zinc-300">19-20</b></>}
           </div>
