@@ -37,7 +37,7 @@ export function diceAvg(terms: DiceTerm[], rerollLow = false): number {
   );
 }
 
-/** 僅骰子部分的期望值（爆擊時加倍的部分，不含固定值） */
+/** 僅骰子部分的期望值（致命一擊時加倍的部分，不含固定值） */
 export function diceOnlyAvg(terms: DiceTerm[], rerollLow = false): number {
   return terms.reduce(
     (sum, t) => sum + (t.faces === 0 ? 0 : t.count * dieAvg(t.faces, rerollLow)),
@@ -45,7 +45,7 @@ export function diceOnlyAvg(terms: DiceTerm[], rerollLow = false): number {
   );
 }
 
-/** 第一顆骰的單骰期望（蠻力重擊／蠻性攻擊加一顆武器骰用） */
+/** 第一顆骰的單骰期望（兇蠻致命一擊／兇蠻打擊加一顆武器骰用） */
 export function firstDieAvg(terms: DiceTerm[], rerollLow = false): number {
   const t = terms.find((x) => x.faces > 0);
   return t ? dieAvg(t.faces, rerollLow) : 0;

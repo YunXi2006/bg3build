@@ -110,13 +110,13 @@ function OriginSection() {
         </label>
         {race && race.subraces.length > 0 && (
           <label className="text-sm text-zinc-400">
-            子種族
+            亞種
             <select
               value={subraceId ?? ''}
               onChange={(e) => setSubrace(e.target.value || undefined)}
               className="ml-2 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-zinc-200"
             >
-              <option value="">選擇子種族…</option>
+              <option value="">選擇亞種…</option>
               {race.subraces.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
@@ -203,14 +203,14 @@ function AbilitySection() {
   );
 }
 
-/* ---------- 技能：首職業、種族、兼職、子職業、專長、專精 ---------- */
+/* ---------- 技能：首職業、種族、身兼多職、子職業、專長、專精 ---------- */
 function SkillSection({ ch }: { ch: DerivedCharacter }) {
   const { levels, skillIds, toggleSkill, setChoice } = useBuildStore();
   const firstClass = levels[0] ? CLASS_MAP[levels[0].classId] : undefined;
   if (!firstClass && ch.skillChoices.length === 0) return null;
 
   const entry = (id: string) => ch.skills.find((s) => s.id === id);
-  // 已由「其他來源」取得熟練：這一組的選項就不用再選
+  // 已由「其他來源」取得擅長：這一組的選項就不用再選
   const takenElsewhere = (id: string, key: string) => {
     const e = entry(id);
     return !!e && e.proficient && e.sources.some((s) => s.key !== key);
@@ -220,7 +220,7 @@ function SkillSection({ ch }: { ch: DerivedCharacter }) {
     <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
       <h2 className="text-lg font-semibold text-zinc-100">4. 技能</h2>
       <p className="mb-3 mt-0.5 text-xs text-zinc-600">
-        灰色標示「已熟練」的技能已由其他來源取得；專精會讓該技能的熟練加值加倍。
+        灰色標示「已擅長」的技能已由其他來源取得；專精會讓該技能的擅長加值加倍。
       </p>
       <div className="space-y-3">
         {firstClass && (
@@ -305,7 +305,7 @@ function SkillChips({
         </span>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {options.length === 0 && <span className="text-xs text-zinc-600">還沒有已熟練的技能可選。</span>}
+        {options.length === 0 && <span className="text-xs text-zinc-600">還沒有已擅長的技能可選。</span>}
         {options.map((sid) => {
           const active = selected.includes(sid);
           const isTaken = !active && taken(sid);
@@ -326,7 +326,7 @@ function SkillChips({
               }`}
             >
               {SKILL_MAP[sid]?.name ?? sid}
-              {isTaken && <span className="ml-1 text-[10px]">已熟練</span>}
+              {isTaken && <span className="ml-1 text-[10px]">已擅長</span>}
             </button>
           );
         })}
@@ -339,7 +339,7 @@ function SkillChips({
 function LevelSection() {
   const { levels, abilities, bonus2, bonus1, addLevel, removeLastLevel } = useBuildStore();
 
-  // 兼職門檻以最終屬性（含種族加值）檢查
+  // 身兼多職門檻以最終屬性（含種族加值）檢查
   const finalAbilities = useMemo(() => {
     const a = { ...abilities };
     if (bonus2) a[bonus2] += 2;
@@ -375,7 +375,7 @@ function LevelSection() {
           </div>
           <div className="flex flex-wrap gap-1.5">
             {CLASSES.map((c) => {
-              // 兼職檢查：新增第二個職業（或已兼職）時，新舊職業都要達標
+              // 身兼多職檢查：新增第二個職業（或已身兼多職）時，新舊職業都要達標
               const isNewClass = !existingClasses.includes(c.id);
               const multiclassing = levels.length > 0 && (existingClasses.length > 1 || isNewClass);
               const ok =
@@ -387,7 +387,7 @@ function LevelSection() {
                   key={c.id}
                   disabled={!ok}
                   onClick={() => addLevel(c.id)}
-                  title={ok ? c.name : '兼職需要雙方職業的主屬性達 13'}
+                  title={ok ? c.name : '身兼多職需要雙方職業的主屬性達 13'}
                   className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
                     ok
                       ? 'bg-zinc-800 text-zinc-300 hover:bg-amber-500/20 hover:text-amber-300'
@@ -434,10 +434,10 @@ function LevelRow({ index, choice }: { index: number; choice: LevelChoice }) {
           onChange={(e) =>
             updateLevel(index, { pactBoon: (e.target.value || undefined) as PactBoonId | undefined })
           }
-          title={choice.pactBoon ? PACT_BOON_MAP[choice.pactBoon].desc : '選擇契約恩賜'}
+          title={choice.pactBoon ? PACT_BOON_MAP[choice.pactBoon].desc : '選擇魔契恩澤'}
           className={`rounded-md border px-2 py-1 text-sm ${choice.pactBoon ? 'border-zinc-700 bg-zinc-900 text-zinc-200' : 'border-amber-500/50 bg-amber-500/10 text-amber-200'}`}
         >
-          <option value="">選擇契約恩賜…</option>
+          <option value="">選擇魔契恩澤…</option>
           {PACT_BOONS.map((p) => (
             <option key={p.id} value={p.id} title={p.desc}>{p.name}</option>
           ))}
@@ -496,7 +496,7 @@ function LevelRow({ index, choice }: { index: number; choice: LevelChoice }) {
                 <option value="">選擇 +1 屬性…</option>
                 {opts.map((k) => (
                   <option key={k} value={k}>
-                    {ABILITY_NAMES[k]} +1{FEAT_MAP[choice.featId!]?.saveProficiency ? '（含豁免熟練）' : ''}
+                    {ABILITY_NAMES[k]} +1{FEAT_MAP[choice.featId!]?.saveProficiency ? '（含豁免檢定擅長）' : ''}
                   </option>
                 ))}
               </select>

@@ -7,7 +7,7 @@ export const ABILITY_NAMES: Record<AbilityKey, string> = {
   DEX: '敏捷',
   CON: '體質',
   INT: '智力',
-  WIS: '睿知',
+  WIS: '感知',
   CHA: '魅力',
 };
 
@@ -30,8 +30,8 @@ export interface Subclass {
  * 施法者類型，決定法術位成長表：
  * full = 全施法者（法師、牧師…）
  * half = 半施法者（聖騎士、遊俠）
- * pact = 魔契施法（契術師）
- * third = 三分之一施法者（魔能騎士、詭術師）
+ * pact = 魔契施法（魔導士）
+ * third = 三分之一施法者（奧法騎士、詭術師）
  * none = 不施法
  */
 export type CasterType = 'full' | 'half' | 'pact' | 'third' | 'none';
@@ -46,7 +46,7 @@ export interface ClassDef {
   savingThrows: AbilityKey[];
   armor: string[];
   weapons: string[];
-  /** 可從哪些技能中選幾個熟練（技能 id） */
+  /** 可從哪些技能中選幾個擅長（技能 id） */
   skillChoices: { count: number; from: string[] };
   spellcastingAbility?: AbilityKey;
   casterType: CasterType;
@@ -85,7 +85,7 @@ export type SpellAction = 'action' | 'bonus' | 'reaction';
 
 /**
  * 攻擊判定方式：
- * melee / ranged = 法術攻擊檢定；save = 目標豁免；auto = 自動命中；none = 無攻擊判定
+ * melee / ranged = 法術攻擊擲骰；save = 目標豁免檢定；auto = 自動命中；none = 無攻擊判定
  */
 export type SpellAttack = 'melee' | 'ranged' | 'save' | 'auto' | 'none';
 
@@ -108,7 +108,7 @@ export interface SpellDef {
   concentration: boolean;
   attack: SpellAttack;
   save?: AbilityKey;
-  /** 豁免成功仍受半傷 */
+  /** 豁免檢定成功仍受半傷 */
   halfOnSave?: boolean;
   damage?: SpellDamage;
   /** 可習得此法術的職業 id（不含子職業額外法術） */
@@ -116,13 +116,13 @@ export interface SpellDef {
   desc: string;
   /** 武僧元素修行：消耗的氣點（有此欄位代表不是真正的法術） */
   kiCost?: number;
-  /** 非法術能力的標籤（如龍裔「吐息」），顯示在環位的位置 */
+  /** 非法術能力的標籤（如龍裔「吐息」），顯示在環數的位置 */
   tag?: string;
   /** 分開攻擊的道數（如灼熱射線式的多道射線） */
   rays?: number;
-  /** 命中與否都會觸發的豁免傷害（豁免成功則無傷） */
+  /** 命中與否都會觸發的豁免檢定傷害（豁免檢定成功則無傷） */
   bonusSave?: { dice: string; type: string; save: AbilityKey };
-  /** 武僧 9 級「強化元素施法」後的傷害骰／道數 */
+  /** 武僧 9 級「精通元素施法」後的傷害骰／道數 */
   improved?: { dice?: string; rays?: number };
 }
 
@@ -139,11 +139,11 @@ export interface BackgroundDef {
   name: string;
   nameEn: string;
   desc: string;
-  /** 給予熟練的技能 id */
+  /** 給予擅長的技能 id */
   skills: string[];
 }
 
-/** 1~12 級對應的熟練加值 */
+/** 1~12 級對應的擅長加值 */
 export function proficiencyBonus(level: number): number {
   return 2 + Math.floor((level - 1) / 4);
 }

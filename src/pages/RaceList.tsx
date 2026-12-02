@@ -21,7 +21,7 @@ export default function RaceList() {
               <span className="rounded bg-zinc-800 px-2 py-0.5 text-zinc-300">速度 {r.speed}m</span>
               <span className="rounded bg-zinc-800 px-2 py-0.5 text-zinc-300">{r.size}</span>
               {r.subraces.length > 0 && (
-                <span className="rounded bg-zinc-800 px-2 py-0.5 text-zinc-300">{r.subraces.length} 子種族</span>
+                <span className="rounded bg-zinc-800 px-2 py-0.5 text-zinc-300">{r.subraces.length} 亞種</span>
               )}
             </div>
           </Link>

@@ -15,9 +15,9 @@ export interface SpellChoiceDef {
   level: number;
   count: number;
   label: string;
-  /** 選中的法術固定以此環位施放、不消耗法術位（如神秘奧識）；'own' = 用法術本身的環位 */
+  /** 選中的法術固定以此環數施放、不消耗法術位（如玄奧秘法）；'own' = 用法術本身的環數 */
   castLevel?: number | 'own';
-  /** 固定清單，或任何職業的法術（maxLevel 'class' = 該職業目前可習得的最高環位） */
+  /** 固定清單，或任何職業的法術（maxLevel 'class' = 該職業目前可習得的最高環數） */
   pool:
     | string[]
     | {
@@ -32,7 +32,7 @@ export interface SpellChoiceDef {
 
 export interface SubclassSpellDef {
   name: string;
-  /** always = 常備（不佔名額）；expanded = 加入可選法術表（契術師宗主） */
+  /** always = 常備（不佔名額）；expanded = 加入可選法術表（魔導士宗主） */
   kind: 'always' | 'expanded';
   grants: SpellGrantStep[];
   choices?: SpellChoiceDef[];
@@ -83,23 +83,23 @@ export const SUBCLASS_SPELLS: Record<string, SubclassSpellDef> = {
 
   /* ---------- 聖騎士：誓言法術（常備）---------- */
   'paladin:devotion': {
-    name: '奉獻誓言', kind: 'always',
+    name: '奉獻之誓', kind: 'always',
     grants: [g(3, 'protection-from-evil-and-good', 'sanctuary'), g(5, 'lesser-restoration', 'silence'), g(9, 'remove-curse', 'beacon-of-hope')],
   },
   'paladin:ancients': {
-    name: '遠古誓言', kind: 'always',
+    name: '古賢之誓', kind: 'always',
     grants: [g(3, 'speak-with-animals', 'ensnaring-strike'), g(5, 'misty-step', 'moonbeam'), g(9, 'protection-from-energy', 'plant-growth')],
   },
   'paladin:vengeance': {
-    name: '復仇誓言', kind: 'always',
+    name: '復仇之誓', kind: 'always',
     grants: [g(3, 'bane', 'hunters-mark'), g(5, 'misty-step', 'hold-person'), g(9, 'haste', 'protection-from-energy')],
   },
   'paladin:oathbreaker': {
-    name: '破誓者', kind: 'always',
+    name: '棄誓者', kind: 'always',
     grants: [g(3, 'hellish-rebuke', 'inflict-wounds'), g(5, 'crown-of-madness', 'darkness'), g(9, 'bestow-curse', 'animate-dead')],
   },
   'paladin:crown': {
-    name: '王權誓言', kind: 'always',
+    name: '王冠之誓', kind: 'always',
     grants: [g(3, 'command', 'compelled-duel'), g(5, 'warding-bond', 'spiritual-weapon'), g(9, 'spirit-guardians', 'crusaders-mantle')],
   },
 
@@ -115,23 +115,23 @@ export const SUBCLASS_SPELLS: Record<string, SubclassSpellDef> = {
   'druid:stars': {
     name: '星辰結社', kind: 'always',
     grants: [g(2, 'guidance', 'guiding-bolt')],
-    note: '星圖可免法術位施放曉示聖矢（2 級 2 次、5 級 3 次、9 級 4 次，長休回復）。',
+    note: '星圖可免法術位施放曳光彈（2 級 2 次、5 級 3 次、9 級 4 次，長休回復）。',
   },
 
-  /* ---------- 契術師：神秘奧識（11 級）---------- */
+  /* ---------- 魔導士：玄奧秘法（11 級）---------- */
   warlock: {
-    name: '神秘奧識', kind: 'always', grants: [],
+    name: '玄奧秘法', kind: 'always', grants: [],
     choices: [{
       id: 'arcanum', level: 11, count: 1, castLevel: 6,
-      label: '神秘奧識：選 1 個 6 環法術（每長休一次）',
+      label: '玄奧秘法：選 1 個 6 環法術（每長休一次）',
       pool: ['arcane-gate', 'circle-of-death', 'create-undead', 'eyebite', 'flesh-to-stone'],
     }],
     note: '每長休施放一次，以 6 環施放、不消耗法術位。',
   },
 
-  /* ---------- 契術師：宗主擴充法術表 ---------- */
+  /* ---------- 魔導士：宗主擴充法術表 ---------- */
   'warlock:fiend': {
-    name: '邪魔宗主', kind: 'expanded',
+    name: '魔族宗主', kind: 'expanded',
     grants: [g(1, 'burning-hands', 'command'), g(3, 'blindness', 'scorching-ray'), g(5, 'fireball', 'stinking-cloud'), g(7, 'wall-of-fire', 'fire-shield'), g(9, 'cone-of-cold', 'flame-strike')],
   },
   'warlock:great-old-one': {
@@ -139,44 +139,44 @@ export const SUBCLASS_SPELLS: Record<string, SubclassSpellDef> = {
     grants: [g(1, 'dissonant-whispers', 'tashas-hideous-laughter'), g(3, 'detect-thoughts', 'phantasmal-force'), g(5, 'bestow-curse', 'slow'), g(7, 'dominate-beast', 'evards-black-tentacles'), g(9, 'dominate-person', 'telekinesis')],
   },
   'warlock:archfey': {
-    name: '至高妖精宗主', kind: 'expanded',
+    name: '至高精類生物宗主', kind: 'expanded',
     grants: [g(1, 'faerie-fire', 'sleep'), g(3, 'calm-emotions', 'phantasmal-force'), g(5, 'blink', 'plant-growth'), g(7, 'dominate-beast', 'greater-invisibility'), g(9, 'dominate-person', 'seeming')],
   },
   'warlock:hexblade': {
-    name: '妖巫之刃宗主', kind: 'expanded',
+    name: '咒劍士宗主', kind: 'expanded',
     grants: [g(1, 'shield', 'wrathful-smite'), g(3, 'blur', 'branding-smite'), g(5, 'blink', 'elemental-weapon'), g(7, 'phantasmal-killer', 'staggering-smite'), g(9, 'banishing-smite', 'cone-of-cold')],
   },
 
   /* ---------- 遊俠（常備）---------- */
   'ranger:gloom-stalker': {
-    name: '幽域追跡者', kind: 'always',
+    name: '幽域追獵者', kind: 'always',
     grants: [g(3, 'disguise-self'), g(5, 'misty-step'), g(9, 'fear')],
   },
   'ranger:swarmkeeper': {
-    name: '蟲群守衛', kind: 'always',
+    name: '叢集牧者', kind: 'always',
     grants: [g(3, 'mage-hand', 'faerie-fire'), g(5, 'web'), g(9, 'gaseous-form')],
   },
 
   /* ---------- 術士 ---------- */
   'sorcerer:storm': {
-    name: '風暴術法', kind: 'always',
+    name: '風暴術士', kind: 'always',
     grants: [g(6, 'thunderwave', 'gust-of-wind', 'sleet-storm', 'call-lightning')],
-    note: '6 級風暴法術（另有造水／除水，未收錄）；wiki 未說明是否佔已知法術名額，這裡視為不佔。',
+    note: '6 級風暴法術（另有造水/枯水術，未收錄）；wiki 未說明是否佔習得法術名額，這裡視為不佔。',
   },
   'sorcerer:shadow': {
-    name: '暗影魔法', kind: 'always',
+    name: '幽影魔法', kind: 'always',
     grants: [g(3, 'darkness')],
     note: '黑暗術也可花 2 點術法點以「暗夜之眼」施放。',
   },
 
-  /* ---------- 吟遊詩人：魔法祕密 ---------- */
+  /* ---------- 吟遊詩人：魔法秘密 ---------- */
   bard: {
-    name: '魔法祕密', kind: 'always', grants: [],
-    choices: [{ id: 'secrets10', level: 10, count: 2, label: '魔法祕密（任何職業的法術）', pool: { anyClass: true, minLevel: 0, maxLevel: 'class' } }],
+    name: '魔法秘密', kind: 'always', grants: [],
+    choices: [{ id: 'secrets10', level: 10, count: 2, label: '魔法秘密（任何職業的法術）', pool: { anyClass: true, minLevel: 0, maxLevel: 'class' } }],
   },
   'bard:lore': {
-    name: '學識學院', kind: 'always', grants: [],
-    choices: [{ id: 'secrets6', level: 6, count: 2, label: '額外魔法祕密（3 環以下、非吟遊詩人法術）', pool: { anyClass: true, minLevel: 0, maxLevel: 3, excludeClass: 'bard' } }],
+    name: '逸聞學院', kind: 'always', grants: [],
+    choices: [{ id: 'secrets6', level: 6, count: 2, label: '額外魔法秘密（3 環以下、非吟遊詩人法術）', pool: { anyClass: true, minLevel: 0, maxLevel: 3, excludeClass: 'bard' } }],
   },
 
   /* ---------- 詭術師：免費的法師之手 ---------- */
@@ -188,38 +188,38 @@ export const SUBCLASS_SPELLS: Record<string, SubclassSpellDef> = {
 
   /* ---------- 非施法職業 ---------- */
   'monk:shadow': {
-    name: '暗影之道', kind: 'always', ability: 'WIS',
+    name: '暗影宗', kind: 'always', ability: 'WIS',
     grants: [g(3, 'minor-illusion', 'pass-without-trace', 'darkness', 'darkvision', 'silence')],
     note: '暗影技藝：行旅無跡、黑暗術、黑暗視覺、沉默術各消耗 2 點氣。',
   },
   'monk:four-elements': {
-    name: '四象之道', kind: 'always', ability: 'WIS', grants: [],
+    name: '四象宗', kind: 'always', ability: 'WIS', grants: [],
     choices: [
       { id: 'disc3', level: 3, count: 3, castLevel: 'own', label: '元素修行（3 級）：選 3 個', pool: DISCIPLINES_BY_TIER[3] },
       { id: 'disc6', level: 6, count: 1, castLevel: 'own', label: '元素修行（6 級）：選 1 個', pool: DISCIPLINES_BY_TIER[6] },
       { id: 'disc9', level: 9, count: 1, castLevel: 'own', label: '元素修行（9 級）：選 1 個', pool: DISCIPLINES_BY_TIER[6] },
       { id: 'disc11', level: 11, count: 1, castLevel: 'own', label: '元素修行（11 級）：選 1 個', pool: DISCIPLINES_BY_TIER[11] },
     ],
-    note: '消耗氣點施放，不是法術；DC = 8 + 熟練 + 睿知。9 級強化元素施法：多數攻擊修行 +1 顆傷害骰。',
+    note: '消耗氣點施放，不是法術；DC = 8 + 擅長 + 感知。9 級精通元素施法：多數攻擊修行 +1 顆傷害骰。',
   },
   'barbarian:wildheart': {
-    name: '野性之心', kind: 'always', ability: 'WIS',
+    name: '荒蠻之心', kind: 'always', ability: 'WIS',
     grants: [g(3, 'speak-with-animals')],
     note: '動物交談每長休一次。',
   },
   'fighter:arcane-archer': {
-    name: '奧術射手', kind: 'always', ability: 'INT', grants: [],
-    choices: [{ id: 'archer-cantrip', level: 3, count: 1, label: '奧術射手學識（戲法）', pool: ['guidance', 'light', 'true-strike'] }],
+    name: '魔射手', kind: 'always', ability: 'INT', grants: [],
+    choices: [{ id: 'archer-cantrip', level: 3, count: 1, label: '魔射手學識（戲法）', pool: ['guidance', 'light', 'true-strike'] }],
   },
 };
 
 export const LANDS: { id: string; name: string }[] = [
   { id: 'arctic', name: '極地' },
-  { id: 'coast', name: '海岸' },
+  { id: 'coast', name: '海灣' },
   { id: 'desert', name: '沙漠' },
   { id: 'forest', name: '森林' },
   { id: 'grassland', name: '草原' },
-  { id: 'mountain', name: '山地' },
+  { id: 'mountain', name: '山嶽' },
   { id: 'swamp', name: '沼澤' },
   { id: 'underdark', name: '幽暗地域' },
 ];

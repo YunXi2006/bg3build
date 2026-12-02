@@ -47,7 +47,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   /* ---------- 從 Build 自動偵測 ---------- */
   const detect = useMemo(() => {
     const names = ch.features.map((f) => f.name);
-    const attacks = names.includes('額外攻擊強化') ? 3 : names.includes('額外攻擊') ? 2 : 1;
+    const attacks = names.includes('精通額外攻擊') ? 3 : names.includes('額外攻擊') ? 2 : 1;
     const rogue = ch.classLevels.find((c) => c.classId === 'rogue');
     const sneakDice = rogue ? `${Math.ceil(rogue.level / 2)}d6` : '';
     const champion = ch.classLevels.some((c) => c.subclassId === 'champion');
@@ -69,17 +69,17 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       hasGwm: feats.includes('great-weapon-master'),
       hasSharpshooter: feats.includes('sharpshooter'),
       canAgonize: !!warlock && warlock.level >= 2,
-      // 妖巫之刃 1 級起、魔鎖之刃 3 級起：以魅力進行武器攻擊
+      // 咒劍士 1 級起、刃之魔契 3 級起：以魅力進行武器攻擊
       chaWeapon: !!warlock && (warlock.subclassId === 'hexblade' || warlock.pactBoon === 'blade'),
       hexblade: warlock?.subclassId === 'hexblade',
-      // 魔鎖之刃 5 級契約深化：契約武器額外攻擊（不與其他來源疊加）
+      // 刃之魔契 5 級加深魔契：魔契武器額外攻擊（不與其他來源疊加）
       pactExtraAttack: warlock?.pactBoon === 'blade' && warlock.level >= 5,
     };
   }, [ch, build]);
 
   const weapon = WEAPON_MAP[weaponId];
 
-  // 擁有的法術位環位（共用法術位＋魔契法術位）
+  // 擁有的法術位環數（共用法術位＋魔契法術位）
   const ownedSlotLevels = useMemo(
     () =>
       [1, 2, 3, 4, 5, 6].filter(
@@ -97,7 +97,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
   // ---- 法術增益（專注增益＋重擊法術）----
   const knownSpell = (id: string) => id in ch.spellStats;
-  // 可施放的環位：種族固定環位、擁有的法術位；未習得（隊友施放）則任何環位
+  // 可施放的環數：種族固定環數、擁有的法術位；未習得（隊友施放）則任何環數
   const castLevels = (id: string): number[] => {
     const s = SPELL_MAP[id];
     if (!s) return [];
@@ -128,7 +128,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         : buffDef && smiteSpellDef.concentration
           ? '專注增益與這個重擊法術都需要專注，同時只能維持一個，重擊法術不計入。'
           : bonusAttacks > 0
-            ? '重擊法術要花附贈動作觸發，與附贈動作攻擊衝突，重擊法術不計入。'
+            ? '重擊法術要花附贈行動觸發，與附贈行動攻擊衝突，重擊法術不計入。'
             : '';
   const smiteSpellActive = !!smiteSpellDef && !smiteSpellProblem;
 
@@ -217,7 +217,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     otherDamage[0];
   const spellcaster = ch.spellcasting[0];
 
-  // 只能以目前擁有法術位的環位施放
+  // 只能以目前擁有法術位的環數施放
   const fixedLevel = spell ? ch.spellStats[spell.id]?.fixedLevel : undefined;
   const slotOptions = useMemo(() => {
     if (!spell || spell.level === 0) return [];
@@ -304,7 +304,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   }
 
   const active = mode === 'weapon' ? weaponResult?.result : spellResult?.result;
-  const xLabel = mode === 'spell' && spellResult?.isSave ? '目標豁免加值' : '目標 AC';
+  const xLabel = mode === 'spell' && spellResult?.isSave ? '目標豁免檢定加值' : '目標 AC';
   const refX = mode === 'spell' && spellResult?.isSave ? saveBonus : targetAC;
 
   return (
@@ -360,13 +360,13 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             </select>
             <select value={style} onChange={(e) => setStyle(e.target.value as FightingStyle)} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
               <option value="none">無戰鬥風格</option>
-              <option value="archery">射術（遠程 +2 命中）</option>
-              <option value="duelling">決鬥（單手 +2 傷害）</option>
-              <option value="gwf">巨武（雙手重擲 1、2）</option>
+              <option value="archery">箭術（遠端 +2 命中）</option>
+              <option value="duelling">對決（單手 +2 傷害）</option>
+              <option value="gwf">巨武器戰鬥（雙手重擲 1、2）</option>
             </select>
             <select value={bonusAttacks} onChange={(e) => setBonusAttacks(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
-              <option value={0}>無附贈動作攻擊</option>
-              <option value={1}>附贈動作攻擊 ×1</option>
+              <option value={0}>無附贈行動攻擊</option>
+              <option value={1}>附贈行動攻擊 ×1</option>
               <option value={2}>疾風連擊 ×2</option>
             </select>
           </div>
@@ -378,7 +378,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               <Toggle
                 checked={usePowerAttack}
                 onChange={setUsePowerAttack}
-                label={weapon?.ranged ? '神射手 −5/+10' : '巨武大師 −5/+10'}
+                label={weapon?.ranged ? '神射手 −5/+10' : '巨武器大師 −5/+10'}
                 disabled={!(weapon?.ranged ? detect.hasSharpshooter : detect.hasGwm && weapon?.heavy)}
               />
             )}
@@ -386,7 +386,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               <Toggle
                 checked={useChaWeapon}
                 onChange={setUseChaWeapon}
-                label={`${detect.hexblade ? '妖巫武器' : '契約武器'}：以魅力攻擊（${fmtMod(ch.mods.CHA)}）`}
+                label={`${detect.hexblade ? '詛咒武器' : '魔契武器'}：以魅力攻擊（${fmtMod(ch.mods.CHA)}）`}
               />
             )}
           </div>
@@ -445,7 +445,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
                 {smiteSpellProblem || (
                   <>
                     {SPELL_MAP[smiteSpellDef.spellId]?.name}：每回合第一次命中 +{weaponResult.spellSmite}
-                    （附贈動作＋法術位），貢獻 <b className="text-zinc-300">{fmt1(weaponResult.result.smiteSpellDpr ?? 0)}</b>
+                    （附贈行動＋法術位），貢獻 <b className="text-zinc-300">{fmt1(weaponResult.result.smiteSpellDpr ?? 0)}</b>
                     {smiteSpellDef.note && `；${smiteSpellDef.note}`}
                   </>
                 )}
@@ -463,7 +463,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
                 >
                   <option value="none">不使用</option>
                   <option value="first">每回合一次（反應，首次命中）</option>
-                  <option value="crit">只在爆擊時（反應）</option>
+                  <option value="crit">只在致命一擊時（反應）</option>
                   <option value="every">每次命中都斬（攻擊時施放）</option>
                 </select>
                 {smiteMode !== 'none' && ownedSlotLevels.length > 0 && (
@@ -480,7 +480,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
                   </select>
                 )}
                 {smiteMode !== 'none' && (
-                  <Toggle checked={smiteVsUndead} onChange={setSmiteVsUndead} label="目標為不死／邪魔 +1d8" />
+                  <Toggle checked={smiteVsUndead} onChange={setSmiteVsUndead} label="目標為不死／魔族 +1d8" />
                 )}
               </div>
               {smiteMode !== 'none' && !smiteWeaponOk && (
@@ -495,8 +495,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               )}
               {smiteMode !== 'none' && (
                 <div className="text-[11px] text-zinc-600">
-                  {smiteMode === 'first' && '反應每回合只有一次；首次命中若為爆擊則改用爆擊版（骰數加倍）。'}
-                  {smiteMode === 'crit' && '只在擲出爆擊時以反應觸發，骰數加倍，最省法術位。'}
+                  {smiteMode === 'first' && '反應每回合只有一次；首次命中若為致命一擊則改用致命一擊版（骰數加倍）。'}
+                  {smiteMode === 'crit' && '只在擲出致命一擊時以反應觸發，骰數加倍，最省法術位。'}
                   {smiteMode === 'every' && '每次命中都消耗一個法術位，傷害最高但法術位很快用完。'}
                   {' '}最高 5d8（4 環以上不再增加）。
                 </div>
@@ -506,9 +506,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           <div className="text-zinc-500">
             命中加值 <b className="text-zinc-300">+{weaponResult.atkBonus}</b>・
             攻擊次數 <b className="text-zinc-300">{weaponResult.attacks + bonusAttacks}</b>
-            {weaponResult.attacks > detect.attacks && <>（契約深化）</>}
+            {weaponResult.attacks > detect.attacks && <>（加深魔契）</>}
             {detect.sneakDice && <>・偷襲 <b className="text-zinc-300">{detect.sneakDice}</b></>}
-            {detect.critRange < 20 && <>・爆擊 <b className="text-zinc-300">19-20</b></>}
+            {detect.critRange < 20 && <>・致命一擊 <b className="text-zinc-300">19-20</b></>}
           </div>
         </div>
       )}
@@ -536,14 +536,14 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               <select value={effSlot} onChange={(e) => setSlotLevel(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
                 {slotOptions.map((n) => (
                   <option key={n} value={n}>
-                    以 {n} 環施放{fixedLevel ? '（固定環位，不耗法術位）' : ''}
+                    以 {n} 環施放{fixedLevel ? '（固定環數，不耗法術位）' : ''}
                   </option>
                 ))}
               </select>
             )}
             {spellResult.isSave && (
               <label className="flex items-center gap-1 text-zinc-400">
-                目標豁免加值
+                目標豁免檢定加值
                 <input
                   type="number" min={-2} max={12} value={saveBonus}
                   onChange={(e) => setSaveBonus(Number(e.target.value))}
@@ -556,15 +556,15 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             <div className="rounded bg-red-500/10 px-2 py-1 text-red-300">目前沒有 {spell.level} 環以上的法術位可施放此法術。</div>
           )}
           {spell?.id === 'eldritch-blast' && detect.canAgonize && (
-            <Toggle checked={agonizing} onChange={setAgonizing} label={`痛苦爆轟（每道 +${ch.mods.CHA}）`} />
+            <Toggle checked={agonizing} onChange={setAgonizing} label={`苦痛魔爆（每道 +${ch.mods.CHA}）`} />
           )}
           <div className="text-zinc-500">
             {spellResult.isSave
-              ? <>豁免 DC <b className="text-zinc-300">{spellResult.dc}</b></>
+              ? <>豁免檢定 DC <b className="text-zinc-300">{spellResult.dc}</b></>
               : <>
                   法術攻擊 <b className="text-zinc-300">+{spellResult.atk}</b>
                   {ch.spellCritRange < 20 && (
-                    <>・爆擊 <b className="text-zinc-300">{ch.spellCritRange}-20</b>（法術狙擊手）</>
+                    <>・致命一擊 <b className="text-zinc-300">{ch.spellCritRange}-20</b>（法術狙擊）</>
                   )}
                 </>}
             {spellResult.result?.note.map((n, i) => <span key={i}>・{n}</span>)}
@@ -581,8 +581,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           </div>
           <div className="mt-0.5 text-right text-[11px] text-zinc-500">
             {mode === 'spell' && spellResult?.isSave
-              ? `豁免失敗率 ${Math.round(active.pHit * 100)}%`
-              : `命中率 ${Math.round(active.pHit * 100)}%・爆擊率 ${Math.round(active.pCrit * 100)}%`}
+              ? `豁免檢定失敗率 ${Math.round(active.pHit * 100)}%`
+              : `命中率 ${Math.round(active.pHit * 100)}%・致命一擊率 ${Math.round(active.pCrit * 100)}%`}
           </div>
         </div>
       )}

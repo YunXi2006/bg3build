@@ -36,7 +36,7 @@ export default function SkillsPage() {
       </div>
 
       <h2 className="mt-10 mb-3 text-xl font-semibold text-zinc-100">背景</h2>
-      <p className="mb-3 text-sm text-zinc-500">選擇背景會獲得兩項技能熟練。</p>
+      <p className="mb-3 text-sm text-zinc-500">選擇背景會獲得兩項技能擅長。</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {BACKGROUNDS.map((b) => (
           <div key={b.id} className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">

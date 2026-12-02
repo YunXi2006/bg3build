@@ -60,14 +60,14 @@ export default function ClassDetail() {
         <InfoCard title="生命骰">
           d{cls.hitDie}（1 級 HP = {cls.hitDie} + 體質調整值）
         </InfoCard>
-        <InfoCard title="豁免熟練">
+        <InfoCard title="豁免檢定擅長">
           {cls.savingThrows.map((a) => ABILITY_NAMES[a]).join('、')}
         </InfoCard>
-        <InfoCard title="施法屬性">
+        <InfoCard title="施法關鍵屬性">
           {cls.spellcastingAbility ? ABILITY_NAMES[cls.spellcastingAbility] : '—'}
         </InfoCard>
-        <InfoCard title="護甲熟練">{cls.armor.length ? cls.armor.join('、') : '無'}</InfoCard>
-        <InfoCard title="武器熟練">{cls.weapons.join('、')}</InfoCard>
+        <InfoCard title="護甲擅長">{cls.armor.length ? cls.armor.join('、') : '無'}</InfoCard>
+        <InfoCard title="武器擅長">{cls.weapons.join('、')}</InfoCard>
         <InfoCard title="技能選擇">
           從下列技能選 {cls.skillChoices.count} 項：
           {cls.skillChoices.from.map((s) => SKILL_MAP[s]?.name ?? s).join('、')}
@@ -81,12 +81,12 @@ export default function ClassDetail() {
           <thead className="bg-zinc-900 text-left text-zinc-400">
             <tr>
               <th className="px-3 py-2">等級</th>
-              <th className="px-3 py-2">熟練加值</th>
+              <th className="px-3 py-2">擅長加值</th>
               <th className="px-3 py-2">獲得特性</th>
               {cls.casterType === 'pact' && (
                 <>
                   <th className="px-3 py-2">魔契法術位</th>
-                  <th className="px-3 py-2">法術位環位</th>
+                  <th className="px-3 py-2">法術位環數</th>
                 </>
               )}
               {slots &&

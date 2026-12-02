@@ -95,10 +95,10 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
           <Stat label="生命值" value={ch.totalLevel > 0 ? `${ch.hp}` : '—'} />
           <Stat label="基礎 AC" value={`${ch.ac}`} hint={ch.acNote} />
           <Stat label="先攻" value={fmt(ch.initiative)} />
-          <Stat label="熟練加值" value={`+${ch.profBonus}`} />
+          <Stat label="擅長加值" value={`+${ch.profBonus}`} />
           <Stat label="速度" value={`${ch.speed}m`} />
           <Stat
-            label="豁免熟練"
+            label="豁免檢定擅長"
             value={ch.savingThrows.length ? ch.savingThrows.map((a) => ABILITY_NAMES[a]).join('・') : '—'}
           />
         </div>
@@ -112,7 +112,7 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
             <div key={sc.classId} className="flex items-center justify-between py-1 text-sm">
               <span className="text-zinc-400">{sc.className}（{ABILITY_NAMES[sc.ability]}）</span>
               <span className="text-zinc-200">
-                豁免 DC <b className="text-amber-300">{sc.dc}</b>・攻擊 <b className="text-amber-300">{fmt(sc.attackBonus)}</b>
+                豁免檢定 DC <b className="text-amber-300">{sc.dc}</b>・攻擊 <b className="text-amber-300">{fmt(sc.attackBonus)}</b>
               </span>
             </div>
           ))}
@@ -168,15 +168,15 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
         </div>
       )}
 
-      {/* 技能熟練 */}
+      {/* 技能擅長 */}
       {ch.totalLevel > 0 && (
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
           <div className="mb-2 flex items-baseline justify-between">
             <span className="text-sm font-semibold text-zinc-100">技能</span>
             <span className="text-[11px] text-zinc-500">
-              <span className="text-emerald-400">●</span> 熟練
+              <span className="text-emerald-400">●</span> 擅長
               <span className="text-amber-400">◆</span> 專精
-              {ch.skills.some((s) => s.jack) && <>　<span className="text-sky-400">½</span> 萬事通</>}
+              {ch.skills.some((s) => s.jack) && <>　<span className="text-sky-400">½</span> 多面手</>}
             </span>
           </div>
           <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
@@ -185,8 +185,8 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
               const title = s.sources.length
                 ? `來源：${s.sources.map((x) => x.name).join('、')}`
                 : s.jack
-                  ? '吟遊詩人萬事通：未熟練技能加一半熟練加值（無條件捨去）'
-                  : '未熟練';
+                  ? '吟遊詩人多面手：未擅長技能加一半擅長加值（無條件捨去）'
+                  : '未擅長';
               return (
                 <div
                   key={s.id}

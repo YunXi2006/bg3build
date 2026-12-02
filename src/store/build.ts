@@ -10,9 +10,9 @@ export interface LevelChoice {
   subclassId?: string;
   /** 專長等級時選擇 */
   featId?: string;
-  /** 選了「屬性值提升」時的兩個 +1（可同屬性 = +2） */
+  /** 選了「屬性提升」時的兩個 +1（可同屬性 = +2） */
   asi?: [AbilityKey, AbilityKey];
-  /** 契術師 3 級的契約恩賜 */
+  /** 魔導士 3 級的魔契恩澤 */
   pactBoon?: PactBoonId;
   /** 半屬性專長選擇的 +1 屬性 */
   featAbility?: AbilityKey;
@@ -20,7 +20,7 @@ export interface LevelChoice {
 
 export interface SpellPick {
   cantrips: string[];
-  /** 已知法術，或（準備型施法者）準備的法術 */
+  /** 習得法術，或（準備型施法者）準備的法術 */
   spells: string[];
   /** 法師的法術書；舊資料沒有時視同 spells */
   book?: string[];
@@ -35,12 +35,12 @@ export interface BuildState {
   /** BG3 自由分配的 +2 / +1 */
   bonus2?: AbilityKey;
   bonus1?: AbilityKey;
-  /** 首職業選擇的技能熟練 */
+  /** 首職業選擇的技能擅長 */
   skillIds: string[];
   levels: LevelChoice[];
   /** 各施法職業選的戲法與法術（key = classId） */
   spellPicks: Record<string, SpellPick>;
-  /** 子職業選擇（死亡領域戲法、魔法祕密、大地類型…），key 見 engine/grants */
+  /** 子職業選擇（死亡領域戲法、魔法秘密、大地類型…），key 見 engine/grants */
   subclassChoices: Record<string, string[]>;
 
   setRace: (raceId?: string, subraceId?: string) => void;

@@ -27,7 +27,7 @@ export interface GrantedSpellGroup {
   kind: 'always' | 'expanded';
   spellIds: string[];
   note?: string;
-  /** 不消耗法術位、固定環位施放的法術（種族法術） */
+  /** 不消耗法術位、固定環數施放的法術（種族法術） */
   castLevels?: Record<string, number>;
   abilityOverride?: Record<string, AbilityKey>;
 }
@@ -69,21 +69,21 @@ function poolOf(choice: SpellChoiceDef, c: ClassLevelEntry): string[] {
   ).map((s) => s.id);
 }
 
-/** 魔法學徒：法術表職業與固定施法屬性 */
+/** 魔法學徒：法術表職業與固定施法關鍵屬性 */
 const MAGIC_INITIATE: Record<string, { classId: string; ability: AbilityKey; name: string }> = {
   'magic-initiate-bard': { classId: 'bard', ability: 'CHA', name: '魔法學徒：吟遊詩人' },
   'magic-initiate-cleric': { classId: 'cleric', ability: 'WIS', name: '魔法學徒：牧師' },
   'magic-initiate-druid': { classId: 'druid', ability: 'WIS', name: '魔法學徒：德魯伊' },
   'magic-initiate-sorcerer': { classId: 'sorcerer', ability: 'CHA', name: '魔法學徒：術士' },
-  'magic-initiate-warlock': { classId: 'warlock', ability: 'CHA', name: '魔法學徒：契術師' },
+  'magic-initiate-warlock': { classId: 'warlock', ability: 'CHA', name: '魔法學徒：魔導士' },
   'magic-initiate-wizard': { classId: 'wizard', ability: 'INT', name: '魔法學徒：法師' },
 };
 const RITUAL_SPELLS = ['speak-with-dead', 'find-familiar', 'longstrider', 'jump', 'disguise-self', 'speak-with-animals'];
 const SNIPER_CANTRIPS = ['bone-chill', 'eldritch-blast', 'fire-bolt', 'ray-of-frost', 'shocking-grasp', 'thorn-whip'];
 
 /**
- * 專長賦予的法術（魔法學徒、儀式施法者、法術狙擊手）
- * featIds 依等級順序；spellAbility = 角色的施法屬性（法術狙擊手的戲法用）
+ * 專長賦予的法術（魔法學徒、儀式施法者、法術狙擊）
+ * featIds 依等級順序；spellAbility = 角色的施法關鍵屬性（法術狙擊的戲法用）
  */
 export function deriveFeatGrants(
   featIds: (string | undefined)[],
@@ -121,16 +121,16 @@ export function deriveFeatGrants(
       push(source, 'INT', spells, Object.fromEntries(spells.map((id) => [id, SPELL_MAP[id]?.level ?? 1])),
         '以儀式施放，不消耗法術位。');
     } else if (featId === 'spell-sniper') {
-      const source = `法術狙擊手（${at}）`;
+      const source = `法術狙擊（${at}）`;
       const cantrip = pick('cantrip', source, `${source}：攻擊戲法選 1 個`, 1, SNIPER_CANTRIPS);
-      push(source, spellAbility, cantrip, {}, '法術攻擊的爆擊門檻 −1（可疊加）。');
+      push(source, spellAbility, cantrip, {}, '法術攻擊的致命一擊門檻 −1（可疊加）。');
     }
   });
 
   return { groups, spellChoices, landChoices: [] };
 }
 
-/** 種族／子種族的法術，以角色總等級解鎖 */
+/** 種族／亞種的法術，以角色總等級解鎖 */
 export function deriveRaceGrants(
   raceId: string | undefined,
   subraceId: string | undefined,

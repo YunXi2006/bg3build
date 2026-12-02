@@ -30,7 +30,7 @@ const byLevel = (ids: string[]) =>
 
 export default function SpellPicker({ ch }: { ch: DerivedCharacter }) {
   const casterIds = new Set(ch.casters.map((c) => c.classId));
-  // 沒有施法能力、但子職業有賦予法術或選項的職業（暗影武僧、奧術射手…）
+  // 沒有施法能力、但子職業有賦予法術或選項的職業（暗影武僧、魔射手…）
   const extraIds = [
     ...new Set([
       ...ch.grantedSpells.map((g) => g.classId),
@@ -132,7 +132,7 @@ function CasterCard({
   const book = known.book ?? [];
   const scrollCount = isWizard ? Math.max(0, book.length - caster.spellbook!) : 0;
   const preparedFull = known.spells.length >= caster.spells;
-  // 魔能騎士／詭術師：限定學派以外的法術數
+  // 奧法騎士／詭術師：限定學派以外的法術數
   const rule = caster.schoolRule;
   const outside = (s: SpellDef) => !!rule && s.level > 0 && !rule.schools.includes(s.school);
   const otherCount = rule ? known.spells.filter((id) => outside(SPELL_MAP[id])).length : 0;
@@ -152,7 +152,7 @@ function CasterCard({
           {caster.className} {caster.level}
         </span>
         <span className="text-xs text-zinc-500">
-          {caster.mode === 'known' ? '已知法術（升級時習得）' : '準備法術（長休後可更換）'}・
+          {caster.mode === 'known' ? '習得法術（升級時習得）' : '準備法術（長休後可更換）'}・
           {ABILITY_NAMES[caster.ability]}・最高 {caster.maxSpellLevel} 環
         </span>
       </div>
@@ -240,7 +240,7 @@ function CasterCard({
         </div>
       )}
 
-      {/* 環位分頁 + 搜尋 */}
+      {/* 環數分頁 + 搜尋 */}
       {levels.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           {levels.map((lv) => (

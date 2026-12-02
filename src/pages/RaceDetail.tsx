@@ -43,7 +43,7 @@ export default function RaceDetail() {
 
       {race.subraces.length > 0 && (
         <>
-          <h2 className="mt-8 mb-3 text-xl font-semibold text-zinc-100">子種族</h2>
+          <h2 className="mt-8 mb-3 text-xl font-semibold text-zinc-100">亞種</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             {race.subraces.map((s) => (
               <div key={s.id} className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">

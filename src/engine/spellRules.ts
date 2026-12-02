@@ -1,4 +1,4 @@
-// BG3 法術習得規則：戲法數、已知／準備法術數、可習得的最高環位
+// BG3 法術習得規則：戲法數、已知／準備法術數、可習得的最高環數
 
 import type { AbilityKey, CasterType, SpellSchool } from '../types';
 import { CLASS_MAP } from '../data/classes';
@@ -6,7 +6,7 @@ import { PACT_MAGIC } from '../data/progressions';
 
 /** 以法師法術表施法的子職業（三分之一施法者） */
 export const THIRD_CASTER_SUBCLASSES: Record<string, string> = {
-  'eldritch-knight': '魔能騎士',
+  'eldritch-knight': '奧法騎士',
   'arcane-trickster': '詭術師',
 };
 
@@ -20,7 +20,7 @@ export interface CasterInfo {
   classId: string;
   className: string;
   level: number;
-  /** 從哪個職業的法術表選法術（魔能騎士／詭術師 = wizard） */
+  /** 從哪個職業的法術表選法術（奧法騎士／詭術師 = wizard） */
   listClassId: string;
   ability: AbilityKey;
   casterType: CasterType;
@@ -31,7 +31,7 @@ export interface CasterInfo {
   maxSpellLevel: number;
   /** 法師：升級時學進法術書的數量（超出部分視為抄寫卷軸） */
   spellbook?: number;
-  /** 魔能騎士／詭術師：限定學派，以及目前最多能有幾個「其他學派」法術 */
+  /** 奧法騎士／詭術師：限定學派，以及目前最多能有幾個「其他學派」法術 */
   schoolRule?: { schools: SpellSchool[]; maxOther: number };
   note?: string;
 }
@@ -74,9 +74,9 @@ const CANTRIPS: Record<string, [number, number][]> = {
   'arcane-trickster': [[3, 2], [10, 3]],
 };
 
-/** 已知法術數（索引 = 職業等級-1） */
+/** 習得法術數（索引 = 職業等級-1） */
 const KNOWN: Record<string, number[]> = {
-  // 10 級的兩個魔法祕密另列為選擇（見 subclassSpells），不算在此
+  // 10 級的兩個魔法秘密另列為選擇（見 subclassSpells），不算在此
   bard: [4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 13],
   sorcerer: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12],
   warlock: [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11],
@@ -87,12 +87,12 @@ const KNOWN: Record<string, number[]> = {
 
 const NOTES: Record<string, string> = {
   wizard: '點清單把法術學進法術書（1 級 6 個，之後每級 2 個；超過的視為抄寫卷軸，每環 50 金幣），再點上方的法術書切換要準備哪些。',
-  warlock: '11 級的神秘奧識（6 環，每長休一次）在下方另外選擇，不佔法術名額。',
+  warlock: '11 級的玄奧秘法（6 環，每長休一次）在下方另外選擇，不佔法術名額。',
   'eldritch-knight': '法術限定防護與塑能學派；3、8 級各可選一個任意學派，之後每級的替換法術也能換成任意學派。',
   'arcane-trickster': '法術限定惑控與幻術學派；3、8 級各可選一個任意學派，之後部分等級的替換法術也能換成任意學派。法師之手免費獲得。',
 };
 
-/** 以單一職業進度計算可習得的最高環位（兼職時法術位共用，但習得上限各自計算） */
+/** 以單一職業進度計算可習得的最高環數（身兼多職時法術位共用，但習得上限各自計算） */
 export function maxSpellLevelFor(type: CasterType, level: number): number {
   switch (type) {
     case 'full':

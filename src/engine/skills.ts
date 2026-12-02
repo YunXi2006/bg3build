@@ -1,4 +1,4 @@
-// 技能熟練與專精（以 bg3.wiki 的 BG3 規則為準）
+// 技能擅長與專精（以 bg3.wiki 的 BG3 規則為準）
 // 選擇存在 build.subclassChoices，key 以 'skill:' 開頭
 
 import type { AbilityKey } from '../types';
@@ -11,7 +11,7 @@ import type { ClassLevelEntry } from './spellRules';
 
 const ANY = SKILLS.map((s) => s.id);
 
-/** 種族／子種族直接給予的技能熟練 */
+/** 種族／亞種直接給予的技能擅長 */
 const RACE_SKILLS: Record<string, string[]> = {
   elf: ['perception'],
   drow: ['perception'],
@@ -21,16 +21,16 @@ const RACE_SKILLS: Record<string, string[]> = {
   'deep-gnome': ['stealth'],
 };
 
-/** 遊俠宿敵：選項與給予的技能熟練 */
+/** 遊俠宿敵：選項與給予的技能擅長 */
 export const FAVOURED_ENEMIES: { id: string; name: string; skill?: string; note?: string }[] = [
   { id: 'bounty-hunter', name: '賞金獵人', skill: 'investigation' },
-  { id: 'keeper-of-the-veil', name: '帷幕守護者', skill: 'arcana' },
-  { id: 'mage-breaker', name: '法師剋星', skill: 'arcana' },
-  { id: 'ranger-knight', name: '遊俠騎士', skill: 'history', note: '另獲得重甲熟練' },
-  { id: 'sanctified-stalker', name: '聖化追獵者', skill: 'religion' },
+  { id: 'keeper-of-the-veil', name: '面紗守護者', skill: 'arcana' },
+  { id: 'mage-breaker', name: '法師破壞者', skill: 'arcana' },
+  { id: 'ranger-knight', name: '遊俠騎士', skill: 'history', note: '另獲得重甲擅長' },
+  { id: 'sanctified-stalker', name: '崇聖潛行者', skill: 'religion' },
 ];
 
-/** 兼職（非首職業）時給予的技能：BG3 只有吟遊詩人、遊俠、盜賊 */
+/** 身兼多職（非首職業）時給予的技能：BG3 只有吟遊詩人、遊俠、遊蕩者 */
 const MULTICLASS_SKILLS: Record<string, 'any' | 'class'> = {
   bard: 'any',
   ranger: 'class',
@@ -47,7 +47,7 @@ export interface SkillEntry {
   ability: AbilityKey;
   proficient: boolean;
   expertise: boolean;
-  /** 吟遊詩人萬事通（未熟練時加半個熟練加值） */
+  /** 吟遊詩人多面手（未擅長時加半個擅長加值） */
   jack: boolean;
   bonus: number;
   sources: SkillSource[];
@@ -60,7 +60,7 @@ export interface SkillChoiceState {
   count: number;
   options: string[];
   selected: string[];
-  /** proficiency = 給熟練；expertise = 在已熟練技能上給專精；both = 熟練＋專精 */
+  /** proficiency = 給擅長；expertise = 在已擅長技能上給專精；both = 擅長＋專精 */
   kind: 'proficiency' | 'expertise' | 'both';
 }
 
@@ -114,7 +114,7 @@ export function deriveSkills(
     choice('skill:human', '人類多才', '人類多才：任選 1 項技能', 1, ANY, 'proficiency');
   }
   if (build.subraceId === 'rock-gnome') {
-    add(expertise, 'history', { key: 'rock-gnome', name: '岩侏儒工匠知識' });
+    add(expertise, 'history', { key: 'rock-gnome', name: '巖地侏工匠的知識' });
   }
 
   // ---- 背景 ----
@@ -131,29 +131,29 @@ export function deriveSkills(
     }
   }
 
-  // ---- 兼職、子職業、職業特性 ----
+  // ---- 身兼多職、子職業、職業特性 ----
   classLevels.forEach((c, i) => {
     const cls = CLASS_MAP[c.classId];
     if (!cls) return;
     const mc = MULTICLASS_SKILLS[c.classId];
     if (i > 0 && mc) {
       choice(
-        `skill:mc:${c.classId}`, `兼職${cls.name}`, `兼職${cls.name}：選 1 項技能`, 1,
+        `skill:mc:${c.classId}`, `身兼多職（${cls.name}）`, `身兼多職（${cls.name}）：選 1 項技能`, 1,
         mc === 'any' ? ANY : cls.skillChoices.from, 'proficiency',
       );
     }
     if (c.classId === 'bard' && c.subclassId === 'lore' && c.level >= 3) {
-      choice('skill:lore', '學識學院', '學識學院額外熟練：任選 3 項技能', 3, ANY, 'proficiency');
+      choice('skill:lore', '逸聞學院', '逸聞學院額外擅長：任選 3 項技能', 3, ANY, 'proficiency');
     }
     if (c.classId === 'cleric' && c.subclassId === 'knowledge') {
       choice(
-        'skill:knowledge', '知識領域', '知識祝福：2 項技能的熟練與專精', 2,
+        'skill:knowledge', '知識領域', '知識祝福：2 項技能的擅長與專精', 2,
         ['arcana', 'history', 'nature', 'religion'], 'both',
       );
     }
     if (c.classId === 'fighter' && c.subclassId === 'arcane-archer' && c.level >= 3) {
-      add(prof, 'arcana', { key: 'arcane-archer', name: '奧術射手學識' });
-      add(prof, 'nature', { key: 'arcane-archer', name: '奧術射手學識' });
+      add(prof, 'arcana', { key: 'arcane-archer', name: '魔射手學識' });
+      add(prof, 'nature', { key: 'arcane-archer', name: '魔射手學識' });
     }
   });
 
@@ -174,7 +174,7 @@ export function deriveSkills(
   // ---- 專長 ----
   build.levels.forEach((lv, i) => {
     if (lv.featId === 'skilled') {
-      choice(`skill:feat:${i}`, '多藝', `多藝（第 ${i + 1} 級專長）：任選 3 項技能`, 3, ANY, 'proficiency');
+      choice(`skill:feat:${i}`, '熟習', `熟習（第 ${i + 1} 級專長）：任選 3 項技能`, 3, ANY, 'proficiency');
     }
     if (lv.featId === 'actor') {
       add(expertise, 'deception', { key: `actor:${i}`, name: '演員' });
@@ -182,7 +182,7 @@ export function deriveSkills(
     }
   });
 
-  // 熟練類選擇生效
+  // 擅長類選擇生效
   for (const ch of profChoices) {
     for (const sid of ch.selected.slice(0, ch.count)) {
       add(prof, sid, { key: ch.key, name: ch.source });
@@ -190,7 +190,7 @@ export function deriveSkills(
     }
   }
 
-  // ---- 專精（只能選已熟練的技能）----
+  // ---- 專精（只能選已擅長的技能）----
   const proficientNow = SKILLS.filter((s) => prof.has(s.id)).map((s) => s.id);
   const expertiseSlots: [string, number][] = [
     ['rogue', 1], ['rogue', 6], ['bard', 3], ['bard', 10],
@@ -200,7 +200,7 @@ export function deriveSkills(
     if (!c || c.level < lv) continue;
     const name = CLASS_MAP[classId]!.name;
     const ch = choice(
-      `skill:exp:${classId}:${lv}`, `${name}專精`, `${name} ${lv} 級專精：選 2 項已熟練技能`, 2,
+      `skill:exp:${classId}:${lv}`, `${name}專精`, `${name} ${lv} 級專精：選 2 項已擅長技能`, 2,
       proficientNow, 'expertise',
     );
     for (const sid of ch.selected.slice(0, ch.count)) add(expertise, sid, { key: ch.key, name: ch.source });

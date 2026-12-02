@@ -5,7 +5,7 @@ import { ABILITY_NAMES } from '../types';
 
 const ACTION_LABEL: Record<string, string> = {
   action: '動作',
-  bonus: '附贈動作',
+  bonus: '附贈行動',
   reaction: '反應',
 };
 
@@ -83,7 +83,7 @@ export default function SpellList() {
           <select value={action} onChange={(e) => setAction(e.target.value)} className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-300">
             <option value="">所有施法動作</option>
             <option value="action">動作</option>
-            <option value="bonus">附贈動作</option>
+            <option value="bonus">附贈行動</option>
             <option value="reaction">反應</option>
           </select>
           <label className="flex cursor-pointer items-center gap-1.5 text-sm text-zinc-400">
@@ -117,12 +117,12 @@ export default function SpellList() {
               )}
               {s.attack === 'save' && s.save && (
                 <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">
-                  {ABILITY_NAMES[s.save]}豁免{s.halfOnSave ? '・半傷' : ''}
+                  {ABILITY_NAMES[s.save]}豁免檢定{s.halfOnSave ? '・半傷' : ''}
                 </span>
               )}
               {(s.attack === 'melee' || s.attack === 'ranged') && (
                 <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">
-                  {s.attack === 'melee' ? '近戰' : '遠程'}法術攻擊
+                  {s.attack === 'melee' ? '近戰' : '遠端'}法術攻擊
                 </span>
               )}
               {s.damage && (

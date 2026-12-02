@@ -6,9 +6,9 @@ import { SPELLS } from '../data/spells';
 
 const CARDS = [
   { to: '/classes', title: '職業', count: `${CLASSES.length} 職業・${CLASSES.reduce((n, c) => n + c.subclasses.length, 0)} 子職業`, desc: '瀏覽 12 個職業的完整等級進度、特性與法術位成長。' },
-  { to: '/races', title: '種族', count: `${RACES.length} 種族・${RACES.reduce((n, r) => n + r.subraces.length, 0)} 子種族`, desc: '各種族與子種族的特性、速度與天賦能力。' },
-  { to: '/spells', title: '法術', count: `${SPELLS.length} 個法術・0~6 環`, desc: '可依環位、職業、學派與施法動作篩選搜尋。' },
-  { to: '/skills', title: '技能與背景', count: `${SKILLS.length} 技能・12 背景`, desc: '18 項技能與對應屬性，以及各背景給予的熟練。' },
+  { to: '/races', title: '種族', count: `${RACES.length} 種族・${RACES.reduce((n, r) => n + r.subraces.length, 0)} 亞種`, desc: '各種族與亞種的特性、速度與天賦能力。' },
+  { to: '/spells', title: '法術', count: `${SPELLS.length} 個法術・0~6 環`, desc: '可依環數、職業、學派與施法動作篩選搜尋。' },
+  { to: '/skills', title: '技能與背景', count: `${SKILLS.length} 技能・12 背景`, desc: '18 項技能與對應屬性，以及各背景給予的擅長。' },
 ];
 
 export default function Home() {

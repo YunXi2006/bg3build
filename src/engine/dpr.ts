@@ -5,7 +5,7 @@ import type { SpellDef } from '../types';
 
 export type AdvState = 'normal' | 'adv' | 'dis';
 
-/** d20 擲骰：命中率與爆擊率 */
+/** d20 擲骰：命中率與致命一擊率 */
 export function hitChances(
   attackBonus: number,
   targetAC: number,
@@ -28,7 +28,7 @@ export function hitChances(
   return { pHit: p, pCrit: c };
 }
 
-/** 豁免失敗率（目標豁免加值 vs 施法 DC） */
+/** 豁免檢定失敗率（目標豁免檢定加值 vs 施法 DC） */
 export function saveFailChance(dc: number, saveBonus: number): number {
   // 目標擲 d20 + saveBonus >= DC 即成功
   const pFail = (dc - saveBonus - 1) / 20;
@@ -42,7 +42,7 @@ export interface WeaponAttackInput {
   critRange: number;
   /** 主要攻擊次數（額外攻擊） */
   attacks: number;
-  /** 附贈動作攻擊次數（疾風連擊=2 等） */
+  /** 附贈行動攻擊次數（疾風連擊=2 等） */
   bonusAttacks: number;
   /** 武器傷害骰 */
   weaponDice: string;
@@ -50,33 +50,33 @@ export interface WeaponAttackInput {
   rerollLow: boolean;
   /** 固定傷害加值（屬性調整值＋狂暴＋決鬥＋GWM 等） */
   flatBonus: number;
-  /** 每次命中附加的傷害骰（妖術 / 獵人印記 / 至聖斬強化…） */
+  /** 每次命中附加的傷害骰（脆弱詛咒 / 獵人印記 / 精通至聖斬…） */
   perHitDice: string;
   /** 每回合一次的傷害骰（偷襲） */
   oncePerTurnDice: string;
-  /** 爆擊時額外武器骰數（蠻力重擊 1、半獸人蠻性 1，可疊加） */
+  /** 致命一擊時額外武器骰數（兇蠻致命一擊 1、半獸人蠻性 1，可疊加） */
   extraCritDies: number;
   /** 至聖斬 */
   smite?: SmiteInput;
-  /** 重擊法術：每回合一次、加在第一次命中（爆擊時骰數加倍） */
+  /** 重擊法術：每回合一次、加在第一次命中（致命一擊時骰數加倍） */
   smiteSpellDice?: string;
 }
 
 /**
  * 至聖斬三種用法（BG3）：
- * first = 反應版，每回合一次，首次命中觸發（命中為爆擊時改用爆擊版）
- * crit  = 只在爆擊時以反應觸發（骰數加倍）
+ * first = 反應版，每回合一次，首次命中觸發（命中為致命一擊時改用致命一擊版）
+ * crit  = 只在致命一擊時以反應觸發（骰數加倍）
  * every = 攻擊時直接施放，每次命中都斬（每次消耗一個法術位）
  */
 export type SmiteMode = 'first' | 'crit' | 'every';
 
 export interface SmiteInput {
   mode: SmiteMode;
-  /** 至聖斬傷害骰（已含升環與對不死／邪魔加骰），如 "3d8" */
+  /** 至聖斬傷害骰（已含升環與對不死／魔族加骰），如 "3d8" */
   dice: string;
 }
 
-/** 至聖斬骰數：2d8，每高一環 +1d8，最多 5d8（4 環）；對不死／邪魔再 +1d8 */
+/** 至聖斬骰數：2d8，每高一環 +1d8，最多 5d8（4 環）；對不死／魔族再 +1d8 */
 export function smiteDice(slotLevel: number, vsUndeadOrFiend: boolean): string {
   const n = Math.min(5, 1 + slotLevel) + (vsUndeadOrFiend ? 1 : 0);
   return `${n}d8`;
@@ -107,7 +107,7 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
   const wDiceOnly = diceOnlyAvg(wTerms, input.rerollLow);
   const perHitAvg = diceAvg(perHitTerms);
 
-  // 爆擊時骰子加倍（固定值不加倍），外加額外武器骰
+  // 致命一擊時骰子加倍（固定值不加倍），外加額外武器骰
   const critExtra =
     wDiceOnly + diceOnlyAvg(perHitTerms) + input.extraCritDies * firstDieAvg(wTerms, input.rerollLow);
 
@@ -123,7 +123,7 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
     note.push(`偷襲以至少命中一次的機率（${Math.round(pAnyHit * 100)}%）計入`);
   }
 
-  // 至聖斬（爆擊時骰數加倍）
+  // 至聖斬（致命一擊時骰數加倍）
   let smiteSlots: number | undefined;
   let smiteDpr: number | undefined;
   if (input.smite && totalAttacks > 0) {
@@ -144,7 +144,7 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
     dpr += smiteDpr;
   }
 
-  // 重擊法術：第一次命中觸發，命中若為爆擊則骰數加倍
+  // 重擊法術：第一次命中觸發，命中若為致命一擊則骰數加倍
   let smiteSpellDpr: number | undefined;
   if (input.smiteSpellDice && totalAttacks > 0) {
     const avg = diceAvg(parseDice(input.smiteSpellDice));
@@ -159,7 +159,7 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
 
 export interface SpellDprInput {
   spell: SpellDef;
-  /** 施放環位（戲法 = 0） */
+  /** 施放環數（戲法 = 0） */
   slotLevel: number;
   /** 角色總等級（戲法成長用） */
   characterLevel: number;
@@ -168,11 +168,11 @@ export interface SpellDprInput {
   targetAC: number;
   targetSaveBonus: number;
   adv: AdvState;
-  /** 痛苦爆轟：魔能爆每道 + 施法屬性調整值 */
+  /** 苦痛魔爆：魔能爆每道 + 施法關鍵屬性調整值 */
   agonizingMod: number;
-  /** 法術攻擊爆擊門檻（法術狙擊手 −1，預設 20） */
+  /** 法術攻擊致命一擊門檻（法術狙擊 −1，預設 20） */
   critRange?: number;
-  /** 覆寫傷害骰／道數（武僧強化元素施法） */
+  /** 覆寫傷害骰／道數（武僧精通元素施法） */
   diceOverride?: string;
   raysOverride?: number;
   /** 不需判定的額外傷害（如風暴之心），附說明 */
@@ -183,13 +183,13 @@ export function spellDpr(input: SpellDprInput): DprBreakdown | null {
   const result = baseSpellDpr(input);
   if (!result) return null;
   const { spell } = input;
-  // 命中與否都觸發的豁免傷害（冰霜之刃的爆炸），豁免成功則無傷
+  // 命中與否都觸發的豁免檢定傷害（白霜之刃的爆炸），豁免檢定成功則無傷
   if (spell.bonusSave) {
     const pFail = saveFailChance(input.spellDC, input.targetSaveBonus);
     const extra = diceAvg(parseDice(spell.bonusSave.dice)) * pFail;
     result.dpr += extra;
     result.note.push(
-      `另有 ${spell.bonusSave.dice} ${spell.bonusSave.type} 爆炸（豁免失敗率 ${Math.round(pFail * 100)}%，期望 +${extra.toFixed(1)}）`,
+      `另有 ${spell.bonusSave.dice} ${spell.bonusSave.type} 爆炸（豁免檢定失敗率 ${Math.round(pFail * 100)}%，期望 +${extra.toFixed(1)}）`,
     );
   }
   if (input.extraDamage) {
@@ -222,7 +222,7 @@ function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
     const mult = input.characterLevel >= 10 ? 3 : input.characterLevel >= 5 ? 2 : 1;
     if (spell.id === 'eldritch-blast') {
       multiHits = mult; // 光束數，各自攻擊
-      note.push(`${mult} 道光束，各自進行攻擊檢定`);
+      note.push(`${mult} 道光束，各自進行攻擊擲骰`);
     } else if (mult > 1) {
       terms = scaleDice(terms, mult);
       note.push(`角色 ${input.characterLevel} 級：傷害骰 ×${mult}`);
@@ -230,11 +230,11 @@ function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
   }
   if (spell.id === 'scorching-ray') {
     multiHits = 3 + Math.max(0, input.slotLevel - spell.level);
-    note.push(`${multiHits} 道射線，各自進行攻擊檢定`);
+    note.push(`${multiHits} 道射線，各自進行攻擊擲骰`);
   }
   if (spell.rays) {
     multiHits = input.raysOverride ?? spell.rays;
-    note.push(`${multiHits} 道射線，各自進行攻擊檢定`);
+    note.push(`${multiHits} 道射線，各自進行攻擊擲骰`);
   }
   if (spell.id === 'magic-missile') {
     const missiles = 3 + Math.max(0, input.slotLevel - spell.level);
@@ -256,7 +256,7 @@ function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
   if (spell.attack === 'save') {
     const pFail = saveFailChance(input.spellDC, input.targetSaveBonus);
     const dpr = avg * (pFail + (spell.halfOnSave ? (1 - pFail) * 0.5 : 0));
-    if (spell.halfOnSave) note.push('豁免成功仍受半傷');
+    if (spell.halfOnSave) note.push('豁免檢定成功仍受半傷');
     return { dpr, pHit: pFail, pCrit: 0, perAttack: dpr, note };
   }
 

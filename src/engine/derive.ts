@@ -45,7 +45,7 @@ export interface DerivedFeature {
 
 export interface DerivedSpellcasting {
   classId: string;
-  /** 使用的法術表（魔能騎士／詭術師 = wizard） */
+  /** 使用的法術表（奧法騎士／詭術師 = wizard） */
   listClassId: string;
   className: string;
   ability: AbilityKey;
@@ -65,7 +65,7 @@ export interface DerivedCharacter {
   speed: number;
   initiative: number;
   savingThrows: AbilityKey[];
-  /** 全部 18 項技能的熟練／專精狀態與加值 */
+  /** 全部 18 項技能的擅長／專精狀態與加值 */
   skills: SkillEntry[];
   skillChoices: SkillChoiceState[];
   favouredEnemies: FavouredEnemyChoiceState[];
@@ -73,12 +73,12 @@ export interface DerivedCharacter {
   spellcasting: DerivedSpellcasting[];
   /** 各施法職業的習得規則 */
   casters: CasterInfo[];
-  /** 目前生效的已選法術（已排除超出環位上限或不屬於該法術表的） */
+  /** 目前生效的已選法術（已排除超出環數上限或不屬於該法術表的） */
   knownSpells: {
     classId: string;
     className: string;
     cantrips: string[];
-    /** 已知法術，或準備的法術 */
+    /** 習得法術，或準備的法術 */
     spells: string[];
     /** 法師的法術書 */
     book?: string[];
@@ -88,8 +88,8 @@ export interface DerivedCharacter {
   spellChoices: SpellChoiceState[];
   landChoices: LandChoiceState[];
   /**
-   * 每個可施放法術（已選＋常備＋種族）的豁免 DC 與法術攻擊加值；
-   * fixedLevel = 不消耗法術位、固定以此環位施放（只由種族取得時）
+   * 每個可施放法術（已選＋常備＋種族）的豁免檢定 DC 與法術攻擊加值；
+   * fixedLevel = 不消耗法術位、固定以此環數施放（只由種族取得時）
    */
   spellStats: Record<
     string,
@@ -97,22 +97,22 @@ export interface DerivedCharacter {
       dc: number;
       attackBonus: number;
       fixedLevel?: number;
-      /** 覆寫傷害骰／道數（四象之道 9 級強化） */
+      /** 覆寫傷害骰／道數（四象宗 9 級強化） */
       dice?: string;
       rays?: number;
     }
   >;
-  /** 風暴術法「風暴之心」對周圍敵人的傷害（術士 6 級起） */
+  /** 風暴術士「風暴之心」對周圍敵人的傷害（術士 6 級起） */
   stormHeart?: number;
-  /** 法術攻擊的爆擊門檻（法術狙擊手每個 −1） */
+  /** 法術攻擊的致命一擊門檻（法術狙擊每個 −1） */
   spellCritRange: number;
-  /** 共用法術位（多職業合算），索引 = 環位-1 */
+  /** 共用法術位（多職業合算），索引 = 環數-1 */
   sharedSlots: number[];
   pactSlots?: { slots: number; slotLevel: number };
   warnings: string[];
 }
 
-/** 兼職屬性門檻：每個群組中至少一項屬性 ≥ 13 */
+/** 身兼多職屬性門檻：每個群組中至少一項屬性 ≥ 13 */
 export const MULTICLASS_REQ: Record<string, AbilityKey[][]> = {
   barbarian: [['STR']],
   bard: [['CHA']],
@@ -133,7 +133,7 @@ export function meetsMulticlassReq(classId: string, abilities: Record<AbilityKey
   return groups.every((group) => group.some((a) => abilities[a] >= 13));
 }
 
-/** 子種族速度覆寫 */
+/** 亞種速度覆寫 */
 const SUBRACE_SPEED: Record<string, number> = {
   'wood-elf': 10.5,
   'wood-half-elf': 10.5,
@@ -167,7 +167,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
       abilities[lv.asi[0]] = Math.min(20, abilities[lv.asi[0]] + 1);
       abilities[lv.asi[1]] = Math.min(20, abilities[lv.asi[1]] + 1);
     }
-    // 半屬性專長 +1（演員、運動員、韌性…）
+    // 半屬性專長 +1（演員、運動員、堅如磐石…）
     const half = halfAsiAbility(lv.featId, lv.featAbility);
     if (half) abilities[half] = Math.min(20, abilities[half] + 1);
   }
@@ -175,11 +175,11 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     (Object.keys(abilities) as AbilityKey[]).map((k) => [k, mod(abilities[k])]),
   ) as Record<AbilityKey, number>;
 
-  // ---- 兼職門檻檢查 ----
+  // ---- 身兼多職門檻檢查 ----
   if (classLevels.length > 1) {
     for (const { classId } of classLevels) {
       if (!meetsMulticlassReq(classId, abilities)) {
-        warnings.push(`兼職「${CLASS_MAP[classId]?.name ?? classId}」需要其主屬性達 13。`);
+        warnings.push(`身兼多職「${CLASS_MAP[classId]?.name ?? classId}」需要其主屬性達 13。`);
       }
     }
   }
@@ -209,7 +209,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   }
   if (hasMonk && 10 + mods.DEX + mods.WIS > ac) {
     ac = 10 + mods.DEX + mods.WIS;
-    acNote = '無甲防禦：10 + 敏捷 + 睿知';
+    acNote = '無甲防禦：10 + 敏捷 + 感知';
   }
   if (draconic && 13 + mods.DEX > ac) {
     ac = 13 + mods.DEX;
@@ -221,10 +221,10 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   let speed = race?.speed ?? 9;
   if (build.subraceId && SUBRACE_SPEED[build.subraceId]) speed = SUBRACE_SPEED[build.subraceId];
 
-  // ---- 豁免（兼職規則：僅首職業）----
+  // ---- 豁免檢定（身兼多職規則：僅首職業）----
   const firstClass = build.levels[0] ? CLASS_MAP[build.levels[0].classId] : undefined;
   const savingThrows = [...(firstClass?.savingThrows ?? [])];
-  // 韌性：選定屬性的豁免熟練
+  // 堅如磐石：選定屬性的豁免檢定擅長
   for (const lv of build.levels) {
     const half = halfAsiAbility(lv.featId, lv.featAbility);
     if (half && FEAT_MAP[lv.featId!]?.saveProficiency && !savingThrows.includes(half)) {
@@ -263,9 +263,9 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     const pact = classLevels.find((c) => c.classId === classId)?.pactBoon;
     if (pact) {
       const def = PACT_BOON_MAP[pact];
-      features.push({ name: `契約恩賜：${def.name}`, desc: def.desc, source: cls.name, level: 3 });
+      features.push({ name: `魔契恩澤：${def.name}`, desc: def.desc, source: cls.name, level: 3 });
       if (level >= 5) {
-        features.push({ name: `契約深化：${def.name}`, desc: def.deepened, source: cls.name, level: 5 });
+        features.push({ name: `加深魔契：${def.name}`, desc: def.deepened, source: cls.name, level: 5 });
       }
     }
   }
@@ -290,18 +290,18 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
 
   // ---- 子職業賦予的法術 ----
   const classGrants = deriveGrants(classLevels, build.subclassChoices ?? {});
-  // 魔鎖之典：3 個戲法；5 級契約深化 3 個每長休一次的 3 環法術（不耗法術位）
+  // 書之魔契：3 個戲法；5 級加深魔契 3 個每長休一次的 3 環法術（不耗法術位）
   const tomeWarlock = classLevels.find((c) => c.classId === 'warlock' && c.pactBoon === 'tome');
   if (tomeWarlock) {
     const deepened = tomeWarlock.level >= 5 ? TOME_DEEPENED_SPELLS : [];
     classGrants.groups.push({
       classId: 'warlock',
-      source: '魔鎖之典',
+      source: '書之魔契',
       ability: 'CHA',
       kind: 'always',
       spellIds: [...TOME_CANTRIPS, ...deepened],
       castLevels: Object.fromEntries(deepened.map((id) => [id, 3])),
-      note: tomeWarlock.level >= 5 ? '操縱死屍、加速術、召雷術各每長休一次，以 3 環施放、不耗法術位。' : undefined,
+      note: tomeWarlock.level >= 5 ? '操縱死屍、加速、召雷術各每長休一次，以 3 環施放、不耗法術位。' : undefined,
     });
   }
   const raceGrants = deriveRaceGrants(build.raceId, build.subraceId, totalLevel, build.subclassChoices ?? {});
@@ -377,7 +377,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
       warnings.push(`${c.className}：法術選了 ${spells.length} 個，上限 ${c.spells} 個。`);
     }
     if (inactive > 0) {
-      warnings.push(`${c.className}：有 ${inactive} 個已選法術超出目前可用環位，暫不生效。`);
+      warnings.push(`${c.className}：有 ${inactive} 個已選法術超出目前可用環數，暫不生效。`);
     }
     return { classId: c.classId, className: c.className, cantrips, spells, ...(book ? { book } : {}) };
   });
@@ -409,7 +409,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     }
   }
 
-  // 四象之道 9 級「強化元素施法」：多一顆傷害骰或多一道射線
+  // 四象宗 9 級「精通元素施法」：多一顆傷害骰或多一道射線
   const fourElements = classLevels.find((c) => c.classId === 'monk' && c.subclassId === 'four-elements');
   if (fourElements && fourElements.level >= 9) {
     for (const [id, st] of Object.entries(spellStats)) {
@@ -422,11 +422,11 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   for (const [id, st] of Object.entries(spellStats)) {
     if (SPELL_MAP[id]?.tag === '吐息') st.dice = breathDice(totalLevel);
   }
-  // 水之鞭的豁免 DC 以力量或敏捷較高者計算，而非睿知
+  // 清流鞭的豁免檢定 DC 以力量或敏捷較高者計算，而非感知
   if (spellStats['water-whip']) {
     spellStats['water-whip'].dc = 8 + profBonus + Math.max(mods.STR, mods.DEX);
   }
-  // 風暴術法 6 級「風暴之心」：施放閃電／雷鳴法術後，6 公尺內敵人受（術士等級 ÷ 2）傷害
+  // 風暴術士 6 級「風暴之心」：施放閃電／雷鳴法術後，6 公尺內敵人受（術士等級 ÷ 2）傷害
   const storm = classLevels.find((c) => c.classId === 'sorcerer' && c.subclassId === 'storm');
   const stormHeart = storm && storm.level >= 6 ? Math.floor(storm.level / 2) : undefined;
 

@@ -1,5 +1,5 @@
 // 法術位成長表（BG3 上限 12 級、最高 6 環）
-// 索引：[角色等級-1][法術環位-1] = 法術位數量
+// 索引：[角色等級-1][法術環數-1] = 法術位數量
 
 /** 全施法者：吟遊詩人、牧師、德魯伊、術士、法師 */
 export const FULL_CASTER_SLOTS: number[][] = [
@@ -33,7 +33,7 @@ export const HALF_CASTER_SLOTS: number[][] = [
   [4, 3, 3, 0, 0, 0], // 12
 ];
 
-/** 三分之一施法者：魔能騎士（戰士）、詭術師（盜賊），從 3 級開始 */
+/** 三分之一施法者：奧法騎士（戰士）、詭術師（遊蕩者），從 3 級開始 */
 export const THIRD_CASTER_SLOTS: number[][] = [
   [0, 0, 0, 0, 0, 0], // 1
   [0, 0, 0, 0, 0, 0], // 2
@@ -49,7 +49,7 @@ export const THIRD_CASTER_SLOTS: number[][] = [
   [4, 3, 0, 0, 0, 0], // 12
 ];
 
-/** 契術師的魔契施法：少量法術位、全部同環、短休回復 */
+/** 魔導士的魔契施法：少量法術位、全部同環、短休回復 */
 export const PACT_MAGIC: { slots: number; slotLevel: number }[] = [
   { slots: 1, slotLevel: 1 }, // 1
   { slots: 2, slotLevel: 1 }, // 2
