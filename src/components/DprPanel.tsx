@@ -9,6 +9,11 @@ import { WEAPONS, WEAPON_MAP, type WeaponDef } from '../data/weapons';
 import { SPELL_MAP } from '../data/spells';
 import type { SpellDef } from '../types';
 import { CONCENTRATION_BUFFS, SMITE_SPELLS, smiteSpellDice } from '../data/weaponBuffs';
+import { RACE_MAP } from '../data/races';
+import { CLASS_MAP } from '../data/classes';
+import { encodeBuild } from '../store/share';
+import { useCompareStore, COMPARE_AC, MAX_COMPARE } from '../store/compare';
+import ComparePanel from './ComparePanel';
 
 const fmtMod = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
@@ -16,6 +21,10 @@ type Mode = 'weapon' | 'spell';
 type FightingStyle = 'none' | 'archery' | 'duelling' | 'gwf' | 'twf';
 
 const fmt1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const STYLE_LABEL: Record<FightingStyle, string> = {
+  none: '', archery: '箭術', duelling: '對決', gwf: '巨武器戰鬥', twf: '雙武器戰鬥',
+};
 
 export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: BuildState }) {
   const [mode, setMode] = useState<Mode>('weapon');
@@ -316,6 +325,55 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     return [];
   }, [mode, weaponResult, spellResult, ch.totalLevel]);
 
+  /* ---------- 比較：以目標 AC 為橫軸的曲線（豁免型法術為固定值）＋設定摘要 ---------- */
+  const compareCurve = useMemo((): number[] | null => {
+    if (mode === 'weapon' && weaponResult) return COMPARE_AC.map((ac) => round1(weaponResult.calc(ac).dpr));
+    if (mode === 'spell' && spellResult?.result) {
+      if (spellResult.isSave) {
+        const v = round1(spellResult.calc(saveBonus, true)?.dpr ?? 0);
+        return COMPARE_AC.map(() => v);
+      }
+      return COMPARE_AC.map((ac) => round1(spellResult.calc(ac, false)?.dpr ?? 0));
+    }
+    return null;
+  }, [mode, weaponResult, spellResult, saveBonus]);
+
+  const compareDetail = (): string => {
+    const parts: string[] = [];
+    if (mode === 'weapon' && weapon) {
+      parts.push(`${weapon.name}${weaponBonus ? ` +${weaponBonus}` : ''}`);
+      if (style !== 'none') parts.push(STYLE_LABEL[style]);
+      if (bonusAttacks) parts.push(bonusAttacks === 2 ? '疾風連擊' : '附贈攻擊');
+      if (useRage && detect.hasBarb) parts.push('狂暴');
+      if (weaponResult?.powerAttackOk) parts.push('−5/+10');
+      if (weaponResult?.chaWeapon) parts.push('魅力武器');
+      if (fangsActive) parts.push('火蛇利牙');
+      if (buffActive && buffDef) parts.push(SPELL_MAP[buffDef.spellId]?.name ?? buffDef.spellId);
+      if (smiteSpellActive && smiteSpellDef) parts.push(SPELL_MAP[smiteSpellDef.spellId]?.name ?? '');
+      if (smiteActive) parts.push(`至聖斬 ${effSmiteSlot} 環`);
+    } else if (spell) {
+      parts.push(`${spell.name}${spell.level > 0 ? `（${effSlot} 環）` : ''}`);
+      if (agonizing) parts.push('苦痛魔爆');
+      if (spellResult?.isSave) parts.push(`目標豁免 +${saveBonus}`);
+    }
+    if (adv !== 'normal') parts.push(adv === 'adv' ? '優勢' : '劣勢');
+    return parts.filter(Boolean).join('・');
+  };
+
+  const compareCount = useCompareStore((s) => s.entries.length);
+  const addCompare = useCompareStore((s) => s.add);
+  const saveCompare = () => {
+    if (!compareCurve) return;
+    const race = build.raceId ? RACE_MAP[build.raceId]?.name : undefined;
+    const classes = ch.classLevels.map((c) => `${CLASS_MAP[c.classId]?.name ?? c.classId} ${c.level}`).join('／');
+    addCompare({
+      name: [race, classes].filter(Boolean).join(' '),
+      detail: compareDetail(),
+      dpr: compareCurve,
+      code: encodeBuild(build),
+    });
+  };
+
   if (ch.totalLevel === 0) {
     return (
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
@@ -330,6 +388,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const refX = mode === 'spell' && spellResult?.isSave ? saveBonus : targetAC;
 
   return (
+    <>
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
       <div className="mb-3 flex items-center justify-between">
         <span className="text-sm font-semibold text-zinc-100">傷害期望（DPR）</span>
@@ -615,10 +674,20 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             <span className="text-xs text-zinc-400">每回合期望傷害</span>
             <span className="text-2xl font-bold text-amber-300">{fmt1(active.dpr)}</span>
           </div>
-          <div className="mt-0.5 text-right text-[11px] text-zinc-500">
-            {mode === 'spell' && spellResult?.isSave
-              ? `豁免檢定失敗率 ${Math.round(active.pHit * 100)}%`
-              : `命中率 ${Math.round(active.pHit * 100)}%・致命一擊率 ${Math.round(active.pCrit * 100)}%`}
+          <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+            <button
+              onClick={saveCompare}
+              disabled={!compareCurve || compareCount >= MAX_COMPARE}
+              title={compareCount >= MAX_COMPARE ? `最多比較 ${MAX_COMPARE} 組，先刪除一組` : '把目前的 Build 與 DPR 設定存成一條曲線'}
+              className="rounded bg-zinc-700/60 px-2 py-0.5 text-zinc-300 hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              ＋ 加入比較（{compareCount}/{MAX_COMPARE}）
+            </button>
+            <span>
+              {mode === 'spell' && spellResult?.isSave
+                ? `豁免檢定失敗率 ${Math.round(active.pHit * 100)}%`
+                : `命中率 ${Math.round(active.pHit * 100)}%・致命一擊率 ${Math.round(active.pCrit * 100)}%`}
+            </span>
           </div>
         </div>
       )}
@@ -629,8 +698,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={chartData} margin={{ top: 5, right: 8, bottom: 0, left: -24 }}>
               <CartesianGrid stroke="#27272a" strokeDasharray="3 3" />
-              <XAxis dataKey="x" stroke="#52525b" fontSize={10} tickLine={false}
-                label={{ value: xLabel, position: 'insideBottom', offset: -2, fill: '#52525b', fontSize: 10 }} />
+              <XAxis dataKey="x" stroke="#52525b" fontSize={10} tickLine={false} height={34}
+                label={{ value: xLabel, position: 'insideBottom', offset: 0, fill: '#52525b', fontSize: 10 }} />
               <YAxis stroke="#52525b" fontSize={10} tickLine={false} />
               <Tooltip
                 contentStyle={{ backgroundColor: '#18181b', border: '1px solid #3f3f46', borderRadius: 8, fontSize: 12 }}
@@ -649,6 +718,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         簡化模型：未計入裝備特效與戰技；偷襲與至聖斬以期望值近似。
       </p>
     </div>
+    <ComparePanel current={compareCurve} />
+    </>
   );
 }
 
