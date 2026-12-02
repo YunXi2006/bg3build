@@ -3,6 +3,7 @@
 
 import type { AbilityKey } from '../types';
 import type { SpellChoiceDef, SpellGrantStep } from './subclassSpells';
+import { DRAGONBORN_BREATH } from './breathWeapons';
 
 export interface RaceSpellDef {
   name: string;
@@ -32,7 +33,16 @@ const highElfCantrip = (name: string): RaceSpellDef => ({
   }],
 });
 
+/** 龍裔吐息：以體質計算 DC，不消耗法術位 */
+const dragonbornBreath = Object.fromEntries(
+  Object.entries(DRAGONBORN_BREATH).map(([subraceId, breathId]) => [
+    subraceId,
+    { name: '龍裔吐息', ability: 'CON', grants: [g(1, breathId)], note: '動作，每短休一次；角色 6 級 3d6、11 級 4d6。' } as RaceSpellDef,
+  ]),
+);
+
 export const RACE_SPELLS: Record<string, RaceSpellDef> = {
+  ...dragonbornBreath,
   drow: DROW_MAGIC,
   'drow-half-elf': DROW_MAGIC,
   'high-elf': highElfCantrip('高等精靈'),

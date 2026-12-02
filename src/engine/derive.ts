@@ -7,6 +7,7 @@ import { CLASS_MAP } from '../data/classes';
 import { RACE_MAP } from '../data/races';
 import { FEAT_MAP, halfAsiAbility } from '../data/feats';
 import { SPELL_MAP } from '../data/spells';
+import { breathDice } from '../data/breathWeapons';
 import {
   PACT_BOON_MAP,
   TOME_CANTRIPS,
@@ -416,6 +417,10 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
       if (imp?.dice) st.dice = imp.dice;
       if (imp?.rays) st.rays = imp.rays;
     }
+  }
+  // 龍裔吐息：傷害骰依角色總等級
+  for (const [id, st] of Object.entries(spellStats)) {
+    if (SPELL_MAP[id]?.tag === '吐息') st.dice = breathDice(totalLevel);
   }
   // 水之鞭的豁免 DC 以力量或敏捷較高者計算，而非睿知
   if (spellStats['water-whip']) {

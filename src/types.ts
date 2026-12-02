@@ -116,6 +116,8 @@ export interface SpellDef {
   desc: string;
   /** 武僧元素修行：消耗的氣點（有此欄位代表不是真正的法術） */
   kiCost?: number;
+  /** 非法術能力的標籤（如龍裔「吐息」），顯示在環位的位置 */
+  tag?: string;
   /** 分開攻擊的道數（如灼熱射線式的多道射線） */
   rays?: number;
   /** 命中與否都會觸發的豁免傷害（豁免成功則無傷） */

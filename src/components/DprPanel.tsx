@@ -204,6 +204,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         (s) =>
           !pickedIds.has(s.id) &&
           !s.kiCost &&
+          !s.tag &&
           (lists.length === 0 || s.classes.some((c) => lists.includes(c))),
       ),
     };
@@ -259,7 +260,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         diceOverride: ch.spellStats[spell.id]?.dice,
         raysOverride: ch.spellStats[spell.id]?.rays,
         extraDamage:
-          ch.stormHeart && spell.level > 0 && !spell.kiCost &&
+          ch.stormHeart && spell.level > 0 && !spell.kiCost && !spell.tag &&
           /閃電|雷鳴/.test(spell.damage?.type ?? '')
             ? { amount: ch.stormHeart, note: `風暴之心：6 公尺內敵人各受 ${ch.stormHeart} 傷害（此處計 1 名目標）` }
             : undefined,
@@ -530,7 +531,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             {spell?.kiCost && (
               <span className="self-center text-zinc-400">消耗 {spell.kiCost} 點氣</span>
             )}
-            {spell && spell.level > 0 && !spell.kiCost && (
+            {spell?.tag && <span className="self-center text-zinc-400">{spell.tag}・每短休一次</span>}
+            {spell && spell.level > 0 && !spell.kiCost && !spell.tag && (
               <select value={effSlot} onChange={(e) => setSlotLevel(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
                 {slotOptions.map((n) => (
                   <option key={n} value={n}>
@@ -641,7 +643,7 @@ function BuffOptions({ ids, known }: { ids: string[]; known: (id: string) => boo
 function SpellOption({ s }: { s: SpellDef }) {
   return (
     <option value={s.id}>
-      {s.kiCost ? `${s.kiCost}氣` : s.level === 0 ? '戲法' : `${s.level}環`}・{s.name}（{s.damage?.dice} {s.damage?.type}）
+      {s.kiCost ? `${s.kiCost}氣` : s.tag ?? (s.level === 0 ? '戲法' : `${s.level}環`)}・{s.name}（{s.damage?.dice} {s.damage?.type}）
     </option>
   );
 }

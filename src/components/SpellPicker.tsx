@@ -357,7 +357,7 @@ function GrantBlocks({ groups, choices, lands }: GrantProps) {
           <div key={g.source} className="rounded-md bg-amber-500/5 px-2.5 py-2">
             <div className="text-xs text-amber-300/90">
               {g.classId === RACE_SOURCE
-                ? `${g.source}・種族法術（以${ABILITY_NAMES[g.ability]}施放）`
+                ? `${g.source}・種族${g.spellIds.length > 0 && g.spellIds.every((id) => SPELL_MAP[id]?.tag) ? '能力（DC 以' : '法術（以'}${ABILITY_NAMES[g.ability]}${g.spellIds.length > 0 && g.spellIds.every((id) => SPELL_MAP[id]?.tag) ? '計算）' : '施放）'}`
                 : g.classId === FEAT_SOURCE
                   ? `${g.source}・專長法術（以${ABILITY_NAMES[g.ability]}施放）`
                   : `${g.source}・常備法術（不佔名額，以${ABILITY_NAMES[g.ability]}施放）`}
@@ -371,7 +371,7 @@ function GrantBlocks({ groups, choices, lands }: GrantProps) {
                     className="cursor-help rounded border border-amber-500/30 px-1.5 py-0.5 text-xs text-amber-200"
                   >
                     <span className="text-amber-400/60">
-                      {s.kiCost ? `${s.kiCost} 氣` : levelLabel(g.castLevels?.[s.id] ?? s.level)}
+                      {s.kiCost ? `${s.kiCost} 氣` : s.tag ?? levelLabel(g.castLevels?.[s.id] ?? s.level)}
                     </span>{' '}
                     {s.name}
                   </span>

@@ -154,7 +154,7 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
                           : 'bg-zinc-800 text-zinc-300'
                       }`}
                     >
-                      <span className="text-zinc-500">{s.kiCost ? '氣' : s.level === 0 ? '戲' : s.level}</span> {s.name}
+                      <span className="text-zinc-500">{s.kiCost ? '氣' : s.tag ? '息' : s.level === 0 ? '戲' : s.level}</span> {s.name}
                       {granted && <span className="ml-0.5 text-amber-400/70">★</span>}
                     </span>
                   );

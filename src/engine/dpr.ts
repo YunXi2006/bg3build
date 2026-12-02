@@ -205,7 +205,9 @@ function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
 
   const note: string[] = [];
   let terms = parseDice(input.diceOverride ?? spell.damage.dice);
-  if (input.diceOverride) note.push(`強化元素施法：${input.diceOverride}`);
+  if (input.diceOverride && input.diceOverride !== spell.damage.dice) {
+    note.push(`傷害骰 ${input.diceOverride}`);
+  }
 
   // 升環
   if (spell.level > 0 && input.slotLevel > spell.level && spell.damage.upcastDice) {
