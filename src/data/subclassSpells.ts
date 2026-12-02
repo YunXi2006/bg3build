@@ -14,6 +14,8 @@ export interface SpellChoiceDef {
   level: number;
   count: number;
   label: string;
+  /** 選中的法術固定以此環位施放、不消耗法術位（如神秘奧識） */
+  castLevel?: number;
   /** 固定清單，或任何職業的法術（maxLevel 'class' = 該職業目前可習得的最高環位） */
   pool:
     | string[]
@@ -113,6 +115,17 @@ export const SUBCLASS_SPELLS: Record<string, SubclassSpellDef> = {
     name: '星辰結社', kind: 'always',
     grants: [g(2, 'guidance', 'guiding-bolt')],
     note: '星圖可免法術位施放曉示聖矢（2 級 2 次、5 級 3 次、9 級 4 次，長休回復）。',
+  },
+
+  /* ---------- 契術師：神秘奧識（11 級）---------- */
+  warlock: {
+    name: '神秘奧識', kind: 'always', grants: [],
+    choices: [{
+      id: 'arcanum', level: 11, count: 1, castLevel: 6,
+      label: '神秘奧識：選 1 個 6 環法術（每長休一次）',
+      pool: ['arcane-gate', 'circle-of-death', 'create-undead', 'eyebite', 'flesh-to-stone'],
+    }],
+    note: '每長休施放一次，以 6 環施放、不消耗法術位。',
   },
 
   /* ---------- 契術師：宗主擴充法術表 ---------- */

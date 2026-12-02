@@ -197,6 +197,7 @@ export function deriveGrants(
       if (!def) continue;
       const ability: AbilityKey = def.ability ?? (thirdCaster ? 'INT' : cls.spellcastingAbility) ?? 'WIS';
       const spellIds = def.grants.filter((s) => s.level <= c.level).flatMap((s) => s.spells);
+      const castLevels: Record<string, number> = {};
       let hasChoice = false;
 
       if (def.lands) {
@@ -219,7 +220,9 @@ export function deriveGrants(
         spellChoices.push({
           key: ck, classId: c.classId, source: def.name, label: ch.label, count: ch.count, options, selected,
         });
-        spellIds.push(...selected.slice(0, ch.count));
+        const taken = selected.slice(0, ch.count);
+        spellIds.push(...taken);
+        if (ch.castLevel) for (const id of taken) castLevels[id] = ch.castLevel;
         hasChoice = true;
       }
 
@@ -231,6 +234,7 @@ export function deriveGrants(
         kind: def.kind,
         spellIds: [...new Set(spellIds)].filter((id) => SPELL_MAP[id]),
         note: def.note,
+        ...(Object.keys(castLevels).length ? { castLevels } : {}),
       });
     }
   }

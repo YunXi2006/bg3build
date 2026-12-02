@@ -72,7 +72,7 @@ const KNOWN: Record<string, number[]> = {
 
 const NOTES: Record<string, string> = {
   wizard: 'BG3 法師需先把法術抄進法術書（每升一級學 2 個，可再抄卷軸），這裡簡化成直接從法師法術表準備。',
-  warlock: '11 級的神秘奧識（6 環，每長休一次）另計，不在此列。',
+  warlock: '11 級的神秘奧識（6 環，每長休一次）在下方另外選擇，不佔法術名額。',
   'eldritch-knight': '遊戲中大多限定防護與塑能學派（部分等級可任選），這裡不強制。',
   'arcane-trickster': '遊戲中大多限定惑控與幻術學派（部分等級可任選），這裡不強制。',
 };
