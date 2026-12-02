@@ -114,6 +114,14 @@ export interface SpellDef {
   /** 可習得此法術的職業 id（不含子職業額外法術） */
   classes: string[];
   desc: string;
+  /** 武僧元素修行：消耗的氣點（有此欄位代表不是真正的法術） */
+  kiCost?: number;
+  /** 分開攻擊的道數（如灼熱射線式的多道射線） */
+  rays?: number;
+  /** 命中與否都會觸發的豁免傷害（豁免成功則無傷） */
+  bonusSave?: { dice: string; type: string; save: AbilityKey };
+  /** 武僧 9 級「強化元素施法」後的傷害骰／道數 */
+  improved?: { dice?: string; rays?: number };
 }
 
 export interface SkillDef {

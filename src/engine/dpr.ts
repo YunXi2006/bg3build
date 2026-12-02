@@ -172,14 +172,40 @@ export interface SpellDprInput {
   agonizingMod: number;
   /** 法術攻擊爆擊門檻（法術狙擊手 −1，預設 20） */
   critRange?: number;
+  /** 覆寫傷害骰／道數（武僧強化元素施法） */
+  diceOverride?: string;
+  raysOverride?: number;
+  /** 不需判定的額外傷害（如風暴之心），附說明 */
+  extraDamage?: { amount: number; note: string };
 }
 
 export function spellDpr(input: SpellDprInput): DprBreakdown | null {
+  const result = baseSpellDpr(input);
+  if (!result) return null;
+  const { spell } = input;
+  // 命中與否都觸發的豁免傷害（冰霜之刃的爆炸），豁免成功則無傷
+  if (spell.bonusSave) {
+    const pFail = saveFailChance(input.spellDC, input.targetSaveBonus);
+    const extra = diceAvg(parseDice(spell.bonusSave.dice)) * pFail;
+    result.dpr += extra;
+    result.note.push(
+      `另有 ${spell.bonusSave.dice} ${spell.bonusSave.type} 爆炸（豁免失敗率 ${Math.round(pFail * 100)}%，期望 +${extra.toFixed(1)}）`,
+    );
+  }
+  if (input.extraDamage) {
+    result.dpr += input.extraDamage.amount;
+    result.note.push(input.extraDamage.note);
+  }
+  return result;
+}
+
+function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
   const { spell } = input;
   if (!spell.damage || spell.damage.type === '治療') return null;
 
   const note: string[] = [];
-  let terms = parseDice(spell.damage.dice);
+  let terms = parseDice(input.diceOverride ?? spell.damage.dice);
+  if (input.diceOverride) note.push(`強化元素施法：${input.diceOverride}`);
 
   // 升環
   if (spell.level > 0 && input.slotLevel > spell.level && spell.damage.upcastDice) {
@@ -202,6 +228,10 @@ export function spellDpr(input: SpellDprInput): DprBreakdown | null {
   }
   if (spell.id === 'scorching-ray') {
     multiHits = 3 + Math.max(0, input.slotLevel - spell.level);
+    note.push(`${multiHits} 道射線，各自進行攻擊檢定`);
+  }
+  if (spell.rays) {
+    multiHits = input.raysOverride ?? spell.rays;
     note.push(`${multiHits} 道射線，各自進行攻擊檢定`);
   }
   if (spell.id === 'magic-missile') {

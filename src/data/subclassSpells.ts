@@ -2,6 +2,7 @@
 // key：'classId'（本職業）或 'classId:subclassId'（子職業 id 只在職業內唯一）
 
 import type { AbilityKey } from '../types';
+import { DISCIPLINES_BY_TIER } from './disciplines';
 
 export interface SpellGrantStep {
   /** 職業等級 */
@@ -14,8 +15,8 @@ export interface SpellChoiceDef {
   level: number;
   count: number;
   label: string;
-  /** 選中的法術固定以此環位施放、不消耗法術位（如神秘奧識） */
-  castLevel?: number;
+  /** 選中的法術固定以此環位施放、不消耗法術位（如神秘奧識）；'own' = 用法術本身的環位 */
+  castLevel?: number | 'own';
   /** 固定清單，或任何職業的法術（maxLevel 'class' = 該職業目前可習得的最高環位） */
   pool:
     | string[]
@@ -157,6 +158,11 @@ export const SUBCLASS_SPELLS: Record<string, SubclassSpellDef> = {
   },
 
   /* ---------- 術士 ---------- */
+  'sorcerer:storm': {
+    name: '風暴術法', kind: 'always',
+    grants: [g(6, 'thunderwave', 'gust-of-wind', 'sleet-storm', 'call-lightning')],
+    note: '6 級風暴法術（另有造水／除水，未收錄）；wiki 未說明是否佔已知法術名額，這裡視為不佔。',
+  },
   'sorcerer:shadow': {
     name: '暗影魔法', kind: 'always',
     grants: [g(3, 'darkness')],
@@ -185,6 +191,16 @@ export const SUBCLASS_SPELLS: Record<string, SubclassSpellDef> = {
     name: '暗影之道', kind: 'always', ability: 'WIS',
     grants: [g(3, 'minor-illusion', 'pass-without-trace', 'darkness', 'darkvision', 'silence')],
     note: '暗影技藝：行旅無跡、黑暗術、黑暗視覺、沉默術各消耗 2 點氣。',
+  },
+  'monk:four-elements': {
+    name: '四象之道', kind: 'always', ability: 'WIS', grants: [],
+    choices: [
+      { id: 'disc3', level: 3, count: 3, castLevel: 'own', label: '元素修行（3 級）：選 3 個', pool: DISCIPLINES_BY_TIER[3] },
+      { id: 'disc6', level: 6, count: 1, castLevel: 'own', label: '元素修行（6 級）：選 1 個', pool: DISCIPLINES_BY_TIER[6] },
+      { id: 'disc9', level: 9, count: 1, castLevel: 'own', label: '元素修行（9 級）：選 1 個', pool: DISCIPLINES_BY_TIER[6] },
+      { id: 'disc11', level: 11, count: 1, castLevel: 'own', label: '元素修行（11 級）：選 1 個', pool: DISCIPLINES_BY_TIER[11] },
+    ],
+    note: '消耗氣點施放，不是法術；DC = 8 + 熟練 + 睿知。9 級強化元素施法：多數攻擊修行 +1 顆傷害骰。',
   },
   'barbarian:wildheart': {
     name: '野性之心', kind: 'always', ability: 'WIS',

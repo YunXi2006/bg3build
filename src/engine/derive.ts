@@ -90,7 +90,19 @@ export interface DerivedCharacter {
    * 每個可施放法術（已選＋常備＋種族）的豁免 DC 與法術攻擊加值；
    * fixedLevel = 不消耗法術位、固定以此環位施放（只由種族取得時）
    */
-  spellStats: Record<string, { dc: number; attackBonus: number; fixedLevel?: number }>;
+  spellStats: Record<
+    string,
+    {
+      dc: number;
+      attackBonus: number;
+      fixedLevel?: number;
+      /** 覆寫傷害骰／道數（四象之道 9 級強化） */
+      dice?: string;
+      rays?: number;
+    }
+  >;
+  /** 風暴術法「風暴之心」對周圍敵人的傷害（術士 6 級起） */
+  stormHeart?: number;
   /** 法術攻擊的爆擊門檻（法術狙擊手每個 −1） */
   spellCritRange: number;
   /** 共用法術位（多職業合算），索引 = 環位-1 */
@@ -396,6 +408,23 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     }
   }
 
+  // 四象之道 9 級「強化元素施法」：多一顆傷害骰或多一道射線
+  const fourElements = classLevels.find((c) => c.classId === 'monk' && c.subclassId === 'four-elements');
+  if (fourElements && fourElements.level >= 9) {
+    for (const [id, st] of Object.entries(spellStats)) {
+      const imp = SPELL_MAP[id]?.improved;
+      if (imp?.dice) st.dice = imp.dice;
+      if (imp?.rays) st.rays = imp.rays;
+    }
+  }
+  // 水之鞭的豁免 DC 以力量或敏捷較高者計算，而非睿知
+  if (spellStats['water-whip']) {
+    spellStats['water-whip'].dc = 8 + profBonus + Math.max(mods.STR, mods.DEX);
+  }
+  // 風暴術法 6 級「風暴之心」：施放閃電／雷鳴法術後，6 公尺內敵人受（術士等級 ÷ 2）傷害
+  const storm = classLevels.find((c) => c.classId === 'sorcerer' && c.subclassId === 'storm');
+  const stormHeart = storm && storm.level >= 6 ? Math.floor(storm.level / 2) : undefined;
+
   // ---- 法術位（多職業合算規則）----
   let sharedSlots: number[] = [0, 0, 0, 0, 0, 0];
   const slotCasters = classLevels.filter((c) => {
@@ -441,6 +470,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     spellChoices: grants.spellChoices,
     landChoices: grants.landChoices,
     spellStats,
+    stormHeart,
     spellCritRange: 20 - build.levels.filter((l) => l.featId === 'spell-sniper').length,
     sharedSlots,
     pactSlots,

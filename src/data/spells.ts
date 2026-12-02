@@ -1,4 +1,5 @@
 import type { SpellDef } from '../types';
+import { DISCIPLINES } from './disciplines';
 
 // BG3 法術資料（以遊戲內數值為準，手工整理中；不含子職業額外法術）
 // 戲法傷害骰在角色 5 級、10 級時各 +1 顆（BG3 規則），由之後的 DPR 引擎處理。
@@ -221,6 +222,7 @@ export const SPELLS: SpellDef[] = [
 
 export const SPELL_SCHOOLS = ['防護', '咒法', '預言', '惑控', '塑能', '幻術', '死靈', '變化'] as const;
 
+/** 含武僧元素修行（不在 SPELLS 清單中，只供查詢與 DPR 使用） */
 export const SPELL_MAP: Record<string, SpellDef> = Object.fromEntries(
-  SPELLS.map((s) => [s.id, s]),
+  [...SPELLS, ...DISCIPLINES].map((s) => [s.id, s]),
 );

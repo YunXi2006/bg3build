@@ -222,7 +222,11 @@ export function deriveGrants(
         });
         const taken = selected.slice(0, ch.count);
         spellIds.push(...taken);
-        if (ch.castLevel) for (const id of taken) castLevels[id] = ch.castLevel;
+        if (ch.castLevel) {
+          for (const id of taken) {
+            castLevels[id] = ch.castLevel === 'own' ? SPELL_MAP[id]?.level ?? 1 : ch.castLevel;
+          }
+        }
         hasChoice = true;
       }
 

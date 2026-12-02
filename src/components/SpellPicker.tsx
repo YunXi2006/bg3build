@@ -371,7 +371,7 @@ function GrantBlocks({ groups, choices, lands }: GrantProps) {
                     className="cursor-help rounded border border-amber-500/30 px-1.5 py-0.5 text-xs text-amber-200"
                   >
                     <span className="text-amber-400/60">
-                      {levelLabel(g.castLevels?.[s.id] ?? s.level)}
+                      {s.kiCost ? `${s.kiCost} 氣` : levelLabel(g.castLevels?.[s.id] ?? s.level)}
                     </span>{' '}
                     {s.name}
                   </span>
@@ -476,7 +476,7 @@ function ChoiceBlock({ choice }: { choice: SpellChoiceState }) {
                     : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
               }`}
             >
-              <span className="text-zinc-500">{levelLabel(s.level)}</span> {s.name}
+              <span className="text-zinc-500">{s.kiCost ? `${s.kiCost} 氣` : levelLabel(s.level)}</span> {s.name}
             </button>
           );
         })}

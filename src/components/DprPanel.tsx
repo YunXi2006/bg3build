@@ -6,7 +6,7 @@ import type { DerivedCharacter } from '../engine/derive';
 import type { BuildState } from '../store/build';
 import { weaponDpr, spellDpr, smiteDice, type AdvState, type SmiteMode } from '../engine/dpr';
 import { WEAPONS, WEAPON_MAP } from '../data/weapons';
-import { SPELLS, SPELL_MAP } from '../data/spells';
+import { SPELL_MAP } from '../data/spells';
 import type { SpellDef } from '../types';
 import { CONCENTRATION_BUFFS, SMITE_SPELLS, smiteSpellDice } from '../data/weaponBuffs';
 
@@ -196,11 +196,15 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     const isDamage = (s: SpellDef) => !!s.damage && s.damage.type !== '治療';
     const pickedIds = new Set(Object.keys(ch.spellStats));
     const lists = ch.spellcasting.map((s) => s.listClassId);
-    const all = SPELLS.filter(isDamage);
+    // SPELL_MAP 含武僧元素修行；未取得的修行不列入
+    const all = Object.values(SPELL_MAP).filter(isDamage);
     return {
       pickedDamage: all.filter((s) => pickedIds.has(s.id)),
       otherDamage: all.filter(
-        (s) => !pickedIds.has(s.id) && (lists.length === 0 || s.classes.some((c) => lists.includes(c))),
+        (s) =>
+          !pickedIds.has(s.id) &&
+          !s.kiCost &&
+          (lists.length === 0 || s.classes.some((c) => lists.includes(c))),
       ),
     };
   }, [ch.spellStats, ch.spellcasting]);
@@ -252,6 +256,13 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         adv,
         agonizingMod: agMod,
         critRange: ch.spellCritRange,
+        diceOverride: ch.spellStats[spell.id]?.dice,
+        raysOverride: ch.spellStats[spell.id]?.rays,
+        extraDamage:
+          ch.stormHeart && spell.level > 0 && !spell.kiCost &&
+          /閃電|雷鳴/.test(spell.damage?.type ?? '')
+            ? { amount: ch.stormHeart, note: `風暴之心：6 公尺內敵人各受 ${ch.stormHeart} 傷害（此處計 1 名目標）` }
+            : undefined,
       });
 
     const isSave = spell.attack === 'save';
@@ -516,7 +527,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
                 </optgroup>
               )}
             </select>
-            {spell && spell.level > 0 && (
+            {spell?.kiCost && (
+              <span className="self-center text-zinc-400">消耗 {spell.kiCost} 點氣</span>
+            )}
+            {spell && spell.level > 0 && !spell.kiCost && (
               <select value={effSlot} onChange={(e) => setSlotLevel(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
                 {slotOptions.map((n) => (
                   <option key={n} value={n}>
@@ -627,7 +641,7 @@ function BuffOptions({ ids, known }: { ids: string[]; known: (id: string) => boo
 function SpellOption({ s }: { s: SpellDef }) {
   return (
     <option value={s.id}>
-      {s.level === 0 ? '戲法' : `${s.level}環`}・{s.name}（{s.damage?.dice} {s.damage?.type}）
+      {s.kiCost ? `${s.kiCost}氣` : s.level === 0 ? '戲法' : `${s.level}環`}・{s.name}（{s.damage?.dice} {s.damage?.type}）
     </option>
   );
 }
