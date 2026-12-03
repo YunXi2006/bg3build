@@ -12,7 +12,6 @@ import { RACE_MAP } from '../data/races';
 import { useBuildStore, type SpellPick } from '../store/build';
 import { SPELLS, SPELL_MAP } from '../data/spells';
 import { CLASS_MAP } from '../data/classes';
-import { LANDS } from '../data/subclassSpells';
 import { ABILITY_NAMES, type SpellDef } from '../types';
 
 const EMPTY: SpellPick = { cantrips: [], spells: [] };
@@ -396,7 +395,7 @@ function GrantBlocks({ groups, choices, lands }: GrantProps) {
         <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
           {lands.map((l) => (
             <label key={l.key} className="flex items-center gap-1">
-              {l.level} 級大地
+              {l.label}
               <select
                 value={l.selected ?? ''}
                 onChange={(e) => setChoice(l.key, e.target.value ? [e.target.value] : [])}
@@ -407,8 +406,8 @@ function GrantBlocks({ groups, choices, lands }: GrantProps) {
                 }`}
               >
                 <option value="">選擇…</option>
-                {LANDS.map((land) => (
-                  <option key={land.id} value={land.id}>{land.name}</option>
+                {l.options.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name}</option>
                 ))}
               </select>
             </label>

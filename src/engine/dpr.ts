@@ -1,6 +1,6 @@
 // 傷害期望（DPR）計算引擎
 
-import { parseDice, diceAvg, diceOnlyAvg, firstDieAvg, scaleDice } from './dice';
+import { parseDice, diceAvg, diceOnlyAvg, firstDieAvg, scaleDice, type DiceTerm } from './dice';
 import type { SpellDef } from '../types';
 
 export type AdvState = 'normal' | 'adv' | 'dis';
@@ -48,6 +48,8 @@ export interface WeaponAttackInput {
   weaponDice: string;
   /** 巨武戰鬥風格：1、2 重擲 */
   rerollLow: boolean;
+  /** 兇蠻打手：近戰武器傷害骰擲兩次取較高 */
+  savage?: boolean;
   /** 固定傷害加值（屬性調整值＋狂暴＋決鬥＋GWM 等） */
   flatBonus: number;
   /** 每次命中附加的傷害骰（脆弱詛咒 / 獵人印記 / 精通至聖斬…） */
@@ -106,13 +108,14 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
   const perHitTerms = parseDice(input.perHitDice || '');
   const onceTerms = parseDice(input.oncePerTurnDice || '');
 
-  const wAvg = diceAvg(wTerms, input.rerollLow);
-  const wDiceOnly = diceOnlyAvg(wTerms, input.rerollLow);
+  const sav = !!input.savage;
+  const wAvg = diceAvg(wTerms, input.rerollLow, sav);
+  const wDiceOnly = diceOnlyAvg(wTerms, input.rerollLow, sav);
   const perHitAvg = diceAvg(perHitTerms);
 
   // 致命一擊時骰子加倍（固定值不加倍），外加額外武器骰
   const critExtra =
-    wDiceOnly + diceOnlyAvg(perHitTerms) + input.extraCritDies * firstDieAvg(wTerms, input.rerollLow);
+    wDiceOnly + diceOnlyAvg(perHitTerms) + input.extraCritDies * firstDieAvg(wTerms, input.rerollLow, sav);
 
   const perAttack = pHit * (wAvg + perHitAvg + input.flatBonus) + pCrit * critExtra;
   const totalAttacks = input.attacks + input.bonusAttacks;
@@ -187,6 +190,33 @@ export interface SpellDprInput {
   raysOverride?: number;
   /** 不需判定的額外傷害（如風暴之心），附說明 */
   extraDamage?: { amount: number; note: string };
+  /** 依傷害類型調整：倍率（濡溼：閃電、寒冷 ×2，火焰 ×½）、傷害骰取最大值（毀滅狂怒） */
+  typeMod?: DamageTypeMod;
+  /** 某傷害類型每次傷害 + 固定值（元素親和） */
+  typeBonus?: { type: string; amount: number };
+}
+
+export interface DamageTypeMod {
+  mult: (type: string) => number;
+  maxDice: (type: string) => boolean;
+}
+
+/** 傷害骰全部擲出最大值 */
+function diceMax(terms: DiceTerm[]): number {
+  return terms.reduce((sum, t) => sum + (t.faces === 0 ? t.count : t.count * t.faces), 0);
+}
+function diceOnlyMax(terms: DiceTerm[]): number {
+  return terms.reduce((sum, t) => sum + (t.faces === 0 ? 0 : t.count * t.faces), 0);
+}
+
+/** 一段同類型傷害的期望值（含固定值）與僅骰子部分（致命一擊加倍用），已套用類型調整 */
+function partValue(terms: DiceTerm[], type: string, mod?: DamageTypeMod) {
+  const m = mod?.mult(type) ?? 1;
+  const mx = mod?.maxDice(type) ?? false;
+  return {
+    avg: m * (mx ? diceMax(terms) : diceAvg(terms)),
+    diceOnly: m * (mx ? diceOnlyMax(terms) : diceOnlyAvg(terms)),
+  };
 }
 
 export function spellDpr(input: SpellDprInput): DprBreakdown | null {
@@ -203,7 +233,8 @@ export function spellDpr(input: SpellDprInput): DprBreakdown | null {
       const up = parseDice(spell.damage.upcastDice);
       for (let i = 0; i < input.slotLevel - spell.level; i++) terms = [...terms, ...up];
     }
-    const extra = diceAvg(terms) * (pFail + (half ? (1 - pFail) * 0.5 : 0));
+    const value = partValue(terms, spell.bonusSave.type, input.typeMod).avg;
+    const extra = value * (pFail + (half ? (1 - pFail) * 0.5 : 0));
     result.dpr += extra;
     result.note.push(
       `另有 ${spell.bonusSave.dice} ${spell.bonusSave.type} 爆炸（豁免檢定失敗率 ${Math.round(pFail * 100)}%${half ? '，成功減半' : ''}，期望 +${extra.toFixed(1)}）`,
@@ -216,21 +247,39 @@ export function spellDpr(input: SpellDprInput): DprBreakdown | null {
   return result;
 }
 
+/** 類型調整的說明（濡溼倍率、毀滅狂怒取最大值），同類型只列一次 */
+function typeModNotes(types: string[], mod?: DamageTypeMod): string[] {
+  if (!mod) return [];
+  const out: string[] = [];
+  for (const t of [...new Set(types)]) {
+    const m = mod.mult(t);
+    if (m !== 1) out.push(`${t}傷害 ×${m === 0.5 ? '½' : m}`);
+    if (mod.maxDice(t)) out.push(`${t}傷害骰取最大值`);
+  }
+  return out;
+}
+
 function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
   const { spell } = input;
   if (!spell.damage || spell.damage.type === '治療') return null;
 
   const note: string[] = [];
-  let terms = parseDice(input.diceOverride ?? spell.damage.dice);
+  const baseTerms = parseDice(input.diceOverride ?? spell.damage.dice);
   if (input.diceOverride && input.diceOverride !== spell.damage.dice) {
     note.push(`傷害骰 ${input.diceOverride}`);
   }
+  // 混合類型（冰風暴「鈍擊＋寒冷」2d8+4d6）：骰子依序對應類型，分開套用濡溼等調整
+  const types = spell.damage.type.split('＋');
+  let parts: { terms: DiceTerm[]; type: string }[] =
+    types.length > 1 && baseTerms.length === types.length
+      ? baseTerms.map((t, i) => ({ terms: [t], type: types[i] }))
+      : [{ terms: baseTerms, type: spell.damage.type }];
 
-  // 升環
+  // 升環（加在第一種類型）
   if (spell.level > 0 && input.slotLevel > spell.level && spell.damage.upcastDice) {
     const up = parseDice(spell.damage.upcastDice);
     const times = input.slotLevel - spell.level;
-    for (let i = 0; i < times; i++) terms = [...terms, ...up];
+    for (let i = 0; i < times; i++) parts[0] = { ...parts[0], terms: [...parts[0].terms, ...up] };
   }
 
   // 戲法成長：5 級、10 級各 +1 倍骰
@@ -241,7 +290,7 @@ function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
       multiHits = mult; // 光束數，各自攻擊
       note.push(`${mult} 道光束，各自進行攻擊擲骰`);
     } else if (mult > 1) {
-      terms = scaleDice(terms, mult);
+      parts = parts.map((p) => ({ ...p, terms: scaleDice(p.terms, mult) }));
       note.push(`角色 ${input.characterLevel} 級：傷害骰 ×${mult}`);
     }
   }
@@ -260,8 +309,20 @@ function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
     return { dpr: avg, pHit: 1, pCrit: 0, perAttack: avg / missiles, note };
   }
 
-  const avg = diceAvg(terms);
-  const diceOnly = diceOnlyAvg(terms);
+  let avg = 0;
+  let diceOnly = 0;
+  for (const p of parts) {
+    const v = partValue(p.terms, p.type, input.typeMod);
+    avg += v.avg;
+    diceOnly += v.diceOnly;
+  }
+  note.push(...typeModNotes([...parts.map((p) => p.type), ...(spell.bonusSave ? [spell.bonusSave.type] : [])], input.typeMod));
+  // 元素親和：該類型的傷害 + 固定值（濡溼等倍率一併套用）
+  const tb = input.typeBonus;
+  if (tb && parts.some((p) => p.type === tb.type)) {
+    avg += tb.amount * (input.typeMod?.mult(tb.type) ?? 1);
+    note.push(`元素親和：${tb.type}傷害 +${tb.amount}`);
+  }
 
   if (spell.attack === 'melee' || spell.attack === 'ranged') {
     const { pHit, pCrit } = hitChances(input.spellAttackBonus, input.targetAC, input.adv, input.critRange ?? 20);

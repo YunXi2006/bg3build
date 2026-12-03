@@ -8,6 +8,7 @@ import {
   LANDS,
   LAND_LEVELS,
   LAND_SPELLS,
+  DRACONIC_ANCESTRIES,
   type SpellChoiceDef,
 } from '../data/subclassSpells';
 import { RACE_SPELLS } from '../data/raceSpells';
@@ -43,10 +44,13 @@ export interface SpellChoiceState {
   selected: string[];
 }
 
+/** 非法術的單選項目：大地結社的大地、龍族血脈的血統 */
 export interface LandChoiceState {
   key: string;
   classId: string;
   level: number;
+  label: string;
+  options: { id: string; name: string }[];
   selected?: string;
 }
 
@@ -206,10 +210,18 @@ export function deriveGrants(
           const ck = `${c.classId}:land${lv}`;
           const sel = choices[ck]?.[0];
           const valid = LANDS.some((l) => l.id === sel) ? sel : undefined;
-          landChoices.push({ key: ck, classId: c.classId, level: lv, selected: valid });
+          landChoices.push({ key: ck, classId: c.classId, level: lv, label: `${lv} 級大地`, options: LANDS, selected: valid });
           hasChoice = true;
           if (valid) spellIds.push(...LAND_SPELLS[valid][lv]);
         }
+      }
+
+      if (def.ancestry) {
+        const ck = `${c.classId}:ancestry`;
+        const anc = DRACONIC_ANCESTRIES.find((a) => a.id === choices[ck]?.[0]);
+        landChoices.push({ key: ck, classId: c.classId, level: 1, label: '龍族血統', options: DRACONIC_ANCESTRIES, selected: anc?.id });
+        hasChoice = true;
+        if (anc) spellIds.push(anc.spell);
       }
 
       for (const ch of def.choices ?? []) {

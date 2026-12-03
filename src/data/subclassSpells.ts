@@ -38,6 +38,8 @@ export interface SubclassSpellDef {
   choices?: SpellChoiceDef[];
   /** 大地結社：3／5／7／9 級各選一種大地 */
   lands?: boolean;
+  /** 龍族血脈：1 級選擇龍族血統 */
+  ancestry?: boolean;
   /** 非施法職業施放時使用的屬性 */
   ability?: AbilityKey;
   note?: string;
@@ -163,6 +165,10 @@ export const SUBCLASS_SPELLS: Record<string, SubclassSpellDef> = {
     grants: [g(6, 'create-or-destroy-water', 'thunderwave', 'gust-of-wind', 'sleet-storm', 'call-lightning')],
     note: '6 級風暴法術；wiki 未說明是否佔習得法術名額，這裡視為不佔。',
   },
+  'sorcerer:draconic': {
+    name: '龍族血脈', kind: 'always', grants: [], ancestry: true,
+    note: '1 級選擇龍族血統，獲得對應法術（常備，消耗法術位施放）；6 級元素親和：該元素的法術傷害 + 魅力調整值。',
+  },
   'sorcerer:shadow': {
     name: '幽影魔法', kind: 'always',
     grants: [g(3, 'darkness')],
@@ -225,6 +231,23 @@ export const LANDS: { id: string; name: string }[] = [
 ];
 
 export const LAND_LEVELS = [3, 5, 7, 9];
+
+/**
+ * 龍族血統（遊戲 Passive：DraconicAncestry_*）：1 級獲得的法術，
+ * 以及 6 級元素親和（ElementalAffinity_Damage）強化的傷害類型
+ */
+export const DRACONIC_ANCESTRIES: { id: string; name: string; element: string; spell: string }[] = [
+  { id: 'black', name: '黑龍（強酸）', element: '強酸', spell: 'grease' },
+  { id: 'blue', name: '藍龍（閃電）', element: '閃電', spell: 'witch-bolt' },
+  { id: 'brass', name: '黃銅龍（火焰）', element: '火焰', spell: 'sleep' },
+  { id: 'bronze', name: '青銅龍（閃電）', element: '閃電', spell: 'fog-cloud' },
+  { id: 'copper', name: '赤銅龍（強酸）', element: '強酸', spell: 'tashas-hideous-laughter' },
+  { id: 'gold', name: '金龍（火焰）', element: '火焰', spell: 'disguise-self' },
+  { id: 'green', name: '綠龍（毒素）', element: '毒素', spell: 'ray-of-sickness' },
+  { id: 'red', name: '紅龍（火焰）', element: '火焰', spell: 'burning-hands' },
+  { id: 'silver', name: '銀龍（寒冷）', element: '寒冷', spell: 'feather-fall' },
+  { id: 'white', name: '白龍（寒冷）', element: '寒冷', spell: 'armour-of-agathys' },
+];
 
 /** 大地 → 德魯伊等級 → 結社法術 */
 export const LAND_SPELLS: Record<string, Record<number, string[]>> = {

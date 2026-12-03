@@ -4,7 +4,7 @@ import {
 } from 'recharts';
 import type { DerivedCharacter } from '../engine/derive';
 import type { BuildState } from '../store/build';
-import { weaponDpr, spellDpr, smiteDice, type AdvState, type SmiteMode } from '../engine/dpr';
+import { weaponDpr, spellDpr, smiteDice, type AdvState, type SmiteMode, type DamageTypeMod } from '../engine/dpr';
 import { WEAPONS, WEAPON_MAP, type WeaponDef } from '../data/weapons';
 import { SPELL_MAP } from '../data/spells';
 import type { SpellDef } from '../types';
@@ -43,7 +43,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [smiteSpellSlot, setSmiteSpellSlot] = useState(0);
   const [useChaWeapon, setUseChaWeapon] = useState(true);
   const [useFangs, setUseFangs] = useState(false);
-  const [bonusAttacks, setBonusAttacks] = useState(0);
+  const [honourMode, setHonourMode] = useState(false);
+  const [useManifest, setUseManifest] = useState(true);
+  const [rawBonusAttacks, setBonusAttacks] = useState(0);
   const [smiteMode, setSmiteMode] = useState<SmiteMode | 'none'>('none');
   const [smiteSlot, setSmiteSlot] = useState(1);
   const [smiteVsUndead, setSmiteVsUndead] = useState(false);
@@ -53,6 +55,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [slotLevel, setSlotLevel] = useState(0);
   const [saveBonus, setSaveBonus] = useState(3);
   const [agonizing, setAgonizing] = useState(false);
+  const [targetWet, setTargetWet] = useState(false);
+  const [useWrath, setUseWrath] = useState(false);
 
   /* ---------- 從 Build 自動偵測 ---------- */
   const detect = useMemo(() => {
@@ -84,8 +88,19 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       hexblade: warlock?.subclassId === 'hexblade',
       // 刃之魔契 5 級加深魔契：魔契武器額外攻擊（不與其他來源疊加）
       pactExtraAttack: warlock?.pactBoon === 'blade' && warlock.level >= 5,
+      hasSavage: feats.includes('savage-attacker'),
+      hasTavernBrawler: feats.includes('tavern-brawler'),
+      // 散打宗 6 級：肉身／心靈／靈魂具現（三選一開啟），徒手命中 +1d4 + 感知調整值
+      manifestation: monk?.subclassId === 'open-hand' && monk.level >= 6,
+      // 盜賊 3 級快手：每回合多一個附贈行動
+      fastHands: rogue?.subclassId === 'thief' && rogue.level >= 3,
+      // 風暴領域 2 級引導神力「毀滅狂怒」：閃電、雷鳴傷害骰取最大值
+      destructiveWrath: ch.classLevels.some((c) => c.classId === 'cleric' && c.subclassId === 'tempest' && c.level >= 2),
     };
   }, [ch, build]);
+
+  // 3、4 次附贈行動攻擊需要盜賊快手（兩個附贈行動）
+  const bonusAttacks = detect.fastHands ? rawBonusAttacks : Math.min(rawBonusAttacks, 2);
 
   // 擁有的法術位環數（共用法術位＋魔契法術位）
   const ownedSlotLevels = useMemo(
@@ -162,9 +177,14 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     const chaWeapon = detect.chaWeapon && useChaWeapon && weaponId !== 'unarmed';
     // 火蛇利牙是獨立的動作，不是攻擊動作：只打一次（+1d10 火焰），之後的附贈行動徒手打擊 +1d4 火焰
     const fangs = fangsActive;
+    const unarmed = weaponId === 'unarmed';
+    // 刃之魔契加深魔契的額外攻擊：一般難度下與其他職業的額外攻擊接續觸發（共 3 次），
+    // 榮譽模式的版本（遊戲 Honour 資料夾的 ThirstingBlade_Blade）加了限制，不會疊加
     const attacks = fangs
       ? 1
-      : chaWeapon && detect.pactExtraAttack ? Math.max(detect.attacks, 2) : detect.attacks;
+      : chaWeapon && detect.pactExtraAttack
+        ? honourMode || detect.attacks < 2 ? Math.max(detect.attacks, 2) : detect.attacks + 1
+        : detect.attacks;
     const abilityMod = chaWeapon
       ? ch.mods.CHA
       : weapon.ability === 'STR' ? ch.mods.STR
@@ -184,6 +204,22 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     if (style === 'archery' && weapon.ranged) atkBonus += 2;
 
     const perHit: string[] = [];
+    // 酒館毆鬥者（遊戲 TavernBrawler）：近戰徒手攻擊的命中與傷害再加一次力量調整值
+    const tavern = detect.hasTavernBrawler && unarmed;
+    if (tavern) {
+      atkBonus += ch.mods.STR;
+      flat += ch.mods.STR;
+    }
+    // 散打宗具現：徒手命中 +1d4 + 感知調整值
+    const manifest = detect.manifestation && useManifest && unarmed;
+    if (manifest) {
+      perHit.push('1d4');
+      flat += ch.mods.WIS;
+    }
+    // 兇蠻打手只影響近戰武器（徒手不是武器）
+    const savage = detect.hasSavage && !weapon.ranged && !unarmed;
+    // 偷襲需要靈巧或遠程武器
+    const sneakOk = !!weapon.ranged || (weapon.ability === 'finesse' && !unarmed);
     if (buffActive && buffDef) {
       if (buffDef.dice) perHit.push(buffDef.dice);
       atkBonus += buffDef.attack?.(effBuffSlot) ?? 0;
@@ -205,9 +241,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         bonusAttacks,
         weaponDice: dice,
         rerollLow: style === 'gwf' && !!weapon.twoHanded && !weapon.ranged,
+        savage,
         flatBonus: flat + (power ? 10 : 0),
         perHitDice: perHit.join('+'),
-        oncePerTurnDice: detect.sneakDice,
+        oncePerTurnDice: sneakOk ? detect.sneakDice : '',
         extraCritDies: weapon.ranged ? 0 : detect.brutalDies,
         smite: smiteActive
           ? { mode: smiteMode as SmiteMode, dice: smiteDice(effSmiteSlot!, smiteVsUndead) }
@@ -231,8 +268,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     return {
       atkBonus: atkBonus - (powerAttackOk ? 5 : 0),
       calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks, power,
+      tavern, manifest, savage, sneakOk,
     };
-  }, [fangsActive, weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
+  }, [honourMode, useManifest, fangsActive, weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
   /* ---------- 法術 DPR ---------- */
   // 已選的傷害法術排前面，其次是可用法術表中的其他傷害法術
@@ -289,6 +327,16 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     const atk = sc?.attackBonus ?? ch.profBonus;
     const slot = spell.level === 0 ? 0 : effSlot;
     const agMod = agonizing && detect.canAgonize ? ch.mods.CHA : 0;
+    const wrathOn = useWrath && detect.destructiveWrath;
+    const typeMod: DamageTypeMod | undefined =
+      targetWet || wrathOn
+        ? {
+            // 濡溼（遊戲狀態 WET）：閃電、寒冷易傷，火焰抗性
+            mult: (t) => (!targetWet ? 1 : t === '閃電' || t === '寒冷' ? 2 : t === '火焰' ? 0.5 : 1),
+            maxDice: (t) => wrathOn && (t === '閃電' || t === '雷鳴'),
+          }
+        : undefined;
+    const ea = ch.elementalAffinity;
 
     const calc = (acOrSave: number, isSave: boolean) =>
       spellDpr({
@@ -309,11 +357,14 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           /閃電|雷鳴/.test(spell.damage?.type ?? '')
             ? { amount: ch.stormHeart, note: `風暴之心：6 公尺內敵人各受 ${ch.stormHeart} 傷害（此處計 1 名目標）` }
             : undefined,
+        typeMod,
+        // 元素親和（遊戲：IsSpell() 且傷害類型相符，戲法也算）
+        typeBonus: ea && ea.bonus > 0 && !spell.kiCost && !spell.tag ? { type: ea.element, amount: ea.bonus } : undefined,
       });
 
     const isSave = spell.attack === 'save';
     return { dc, atk, isSave, calc, result: calc(isSave ? saveBonus : targetAC, isSave) };
-  }, [spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, detect, spellcaster]);
+  }, [spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, detect, spellcaster, targetWet, useWrath]);
 
   /* ---------- 圖表資料 ---------- */
   const chartData = useMemo(() => {
@@ -357,7 +408,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     if (mode === 'weapon' && weapon) {
       parts.push(`${weapon.name}${weaponBonus ? ` +${weaponBonus}` : ''}`);
       if (style !== 'none') parts.push(STYLE_LABEL[style]);
-      if (bonusAttacks) parts.push(bonusAttacks === 2 ? '疾風連擊' : '附贈攻擊');
+      if (bonusAttacks) parts.push(bonusAttacks === 2 ? '疾風連擊' : bonusAttacks > 2 ? `附贈攻擊 ×${bonusAttacks}` : '附贈攻擊');
+      if (weaponResult?.manifest) parts.push('具現');
+      if (weaponResult && weaponResult.attacks > detect.attacks && detect.attacks >= 2) parts.push('三次攻擊');
       if (useRage && detect.hasBarb) parts.push('狂暴');
       if (weaponResult?.powerAttackOk) parts.push('−5/+10');
       if (weaponResult?.chaWeapon) parts.push('魅力武器');
@@ -368,6 +421,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     } else if (spell) {
       parts.push(`${spell.name}${spell.level > 0 ? `（${effSlot} 環）` : ''}`);
       if (agonizing) parts.push('苦痛魔爆');
+      if (targetWet) parts.push('目標濡溼');
+      if (useWrath && detect.destructiveWrath) parts.push('毀滅狂怒');
       if (spellResult?.isSave) parts.push(`目標豁免 +${saveBonus}`);
     }
     if (adv !== 'normal') parts.push(adv === 'adv' ? '優勢' : '劣勢');
@@ -466,6 +521,12 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               <option value={0}>無附贈行動攻擊</option>
               <option value={1}>附贈行動攻擊 ×1</option>
               <option value={2}>疾風連擊 ×2</option>
+              {detect.fastHands && (
+                <>
+                  <option value={3}>快手：兩個附贈行動 ×3（如疾風連擊＋徒手）</option>
+                  <option value={4}>快手：兩個附贈行動 ×4（如兩次疾風連擊）</option>
+                </>
+              )}
             </select>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -493,6 +554,22 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
                 checked={useChaWeapon}
                 onChange={setUseChaWeapon}
                 label={`${detect.hexblade ? '詛咒武器' : '魔契武器'}：以魅力攻擊（${fmtMod(ch.mods.CHA)}）`}
+              />
+            )}
+            {detect.pactExtraAttack && detect.attacks >= 2 && (
+              <Toggle
+                checked={honourMode}
+                onChange={setHonourMode}
+                label="榮譽模式（加深魔契不與額外攻擊疊加）"
+                disabled={!weaponResult.chaWeapon}
+              />
+            )}
+            {detect.manifestation && (
+              <Toggle
+                checked={useManifest}
+                onChange={setUseManifest}
+                label={`具現（徒手 +1d4${fmtMod(ch.mods.WIS)}）`}
+                disabled={weaponId !== 'unarmed'}
               />
             )}
           </div>
@@ -620,11 +697,17 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           <div className="text-zinc-500">
             命中加值 <b className="text-zinc-300">+{weaponResult.atkBonus}</b>・
             攻擊次數 <b className="text-zinc-300">{weaponResult.attacks + bonusAttacks}</b>
-            {weaponResult.attacks > detect.attacks && <>（加深魔契）</>}
+            {weaponResult.attacks > detect.attacks && (
+              <>（加深魔契{detect.attacks >= 2 ? '與額外攻擊疊加' : ''}）</>
+            )}
+            {weaponResult.savage && <>・兇蠻打手（傷害骰擲兩次取高）</>}
+            {weaponResult.tavern && <>・酒館毆鬥者（命中與傷害 {fmtMod(ch.mods.STR)}）</>}
             {fangsActive && (
               <>（火蛇利牙取代攻擊動作：主攻擊 +1d10 火焰，附贈行動攻擊各 +1d4 火焰）</>
             )}
-            {detect.sneakDice && <>・偷襲 <b className="text-zinc-300">{detect.sneakDice}</b></>}
+            {detect.sneakDice && (weaponResult.sneakOk
+              ? <>・偷襲 <b className="text-zinc-300">{detect.sneakDice}</b></>
+              : <>・偷襲不計（需靈巧或遠程武器）</>)}
             {detect.critRange < 20 && <>・致命一擊 <b className="text-zinc-300">19-20</b></>}
           </div>
         </div>
@@ -672,9 +755,15 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           {spell && spell.level > 0 && !hasSlotForSpell && (
             <div className="rounded bg-red-500/10 px-2 py-1 text-red-300">目前沒有 {spell.level} 環以上的法術位可施放此法術。</div>
           )}
-          {spell?.id === 'eldritch-blast' && detect.canAgonize && (
-            <Toggle checked={agonizing} onChange={setAgonizing} label={`苦痛魔爆（每道 +${ch.mods.CHA}）`} />
-          )}
+          <div className="flex flex-wrap gap-3">
+            {spell?.id === 'eldritch-blast' && detect.canAgonize && (
+              <Toggle checked={agonizing} onChange={setAgonizing} label={`苦痛魔爆（每道 +${ch.mods.CHA}）`} />
+            )}
+            <Toggle checked={targetWet} onChange={setTargetWet} label="目標濡溼（閃電、寒冷 ×2，火焰 ×½）" />
+            {detect.destructiveWrath && (
+              <Toggle checked={useWrath} onChange={setUseWrath} label="毀滅狂怒（閃電、雷鳴傷害骰取最大值）" />
+            )}
+          </div>
           <div className="text-zinc-500">
             {spellResult.isSave
               ? <>豁免檢定 DC <b className="text-zinc-300">{spellResult.dc}</b></>

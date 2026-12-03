@@ -8,6 +8,7 @@ import { RACE_MAP } from '../data/races';
 import { FEAT_MAP, halfAsiAbility } from '../data/feats';
 import { SPELL_MAP } from '../data/spells';
 import { breathDice } from '../data/breathWeapons';
+import { DRACONIC_ANCESTRIES } from '../data/subclassSpells';
 import { armourProficiencies, computeAc, type ArmourProf } from './armour';
 import {
   PACT_BOON_MAP,
@@ -107,6 +108,8 @@ export interface DerivedCharacter {
   >;
   /** 風暴術士「風暴之心」對周圍敵人的傷害（術士 6 級起） */
   stormHeart?: number;
+  /** 龍族血脈 6 級元素親和：該傷害類型的法術傷害 + 魅力調整值 */
+  elementalAffinity?: { element: string; bonus: number };
   /** 法術攻擊的致命一擊門檻（法術狙擊每個 −1） */
   spellCritRange: number;
   /** 共用法術位（多職業合算），索引 = 環數-1 */
@@ -258,9 +261,63 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     }
   }
 
+  // ---- 龍族血脈：龍族血統（1 級）與元素親和（6 級）----
+  const draconicSorc = classLevels.find((c) => c.classId === 'sorcerer' && c.subclassId === 'draconic');
+  const ancestry = draconicSorc
+    ? DRACONIC_ANCESTRIES.find((a) => a.id === build.subclassChoices?.['sorcerer:ancestry']?.[0])
+    : undefined;
+  if (draconicSorc && !ancestry) warnings.push('龍族血脈：尚未選擇龍族血統（在法術選擇區的術士卡片）。');
+  if (ancestry) {
+    features.push({
+      name: `龍族血統：${ancestry.name}`, source: '術士', level: 1,
+      desc: `獲得${SPELL_MAP[ancestry.spell]?.name ?? ancestry.spell}（常備）。`,
+    });
+  }
+  const elementalAffinity =
+    draconicSorc && ancestry && draconicSorc.level >= 6
+      ? { element: ancestry.element, bonus: mods.CHA }
+      : undefined;
+  if (elementalAffinity) {
+    features.push({
+      name: '元素親和', source: '術士', level: 6,
+      desc: `${elementalAffinity.element}傷害的法術，傷害 + 魅力調整值（${elementalAffinity.bonus}）。`,
+    });
+  }
+
+  // ---- 法術位（多職業合算規則）----
+  let sharedSlots: number[] = [0, 0, 0, 0, 0, 0];
+  const slotCasters = classLevels.filter((c) => {
+    const t = effectiveCasterType(c);
+    return t === 'full' || t === 'half' || t === 'third';
+  });
+  if (slotCasters.length === 1) {
+    const c = slotCasters[0];
+    const t = effectiveCasterType(c);
+    const table = t === 'full' ? FULL_CASTER_SLOTS : t === 'half' ? HALF_CASTER_SLOTS : THIRD_CASTER_SLOTS;
+    sharedSlots = table[c.level - 1];
+  } else if (slotCasters.length > 1) {
+    let casterLevel = 0;
+    for (const c of slotCasters) {
+      const t = effectiveCasterType(c);
+      casterLevel += t === 'full' ? c.level : t === 'half' ? Math.floor(c.level / 2) : Math.floor(c.level / 3);
+    }
+    if (casterLevel > 0) sharedSlots = FULL_CASTER_SLOTS[Math.min(12, casterLevel) - 1];
+  }
+  const warlock = classLevels.find((c) => c.classId === 'warlock');
+  const pactSlots = warlock ? PACT_MAGIC[warlock.level - 1] : undefined;
+
   // ---- 施法 ----
   const profBonus = totalLevel > 0 ? proficiencyBonus(totalLevel) : 2;
   const casters = getCasters(classLevels, mods);
+  // 法師可從卷軸抄寫、準備任何「有法術位可施放」的環數，身兼多職的共用法術位也算
+  // （例如法師 1 級＋其他施法職業，可抄寫 6 環的鏈狀閃電）
+  const topSharedSlot = sharedSlots.reduce((top, n, i) => (n > 0 ? i + 1 : top), 0);
+  for (const c of casters) {
+    if (c.spellbook !== undefined && topSharedSlot > c.maxSpellLevel) {
+      c.maxSpellLevel = topSharedSlot;
+      c.note = `${c.note ?? ''}身兼多職時，可抄寫與準備共用法術位最高 ${topSharedSlot} 環的法術（升級學到的仍以法師等級為限，其餘視為抄寫卷軸）。`;
+    }
+  }
   const spellcasting: DerivedSpellcasting[] = casters.map((c) => ({
     classId: c.classId,
     listClassId: c.listClassId,
@@ -425,28 +482,6 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     });
   }
 
-  // ---- 法術位（多職業合算規則）----
-  let sharedSlots: number[] = [0, 0, 0, 0, 0, 0];
-  const slotCasters = classLevels.filter((c) => {
-    const t = effectiveCasterType(c);
-    return t === 'full' || t === 'half' || t === 'third';
-  });
-  if (slotCasters.length === 1) {
-    const c = slotCasters[0];
-    const t = effectiveCasterType(c);
-    const table = t === 'full' ? FULL_CASTER_SLOTS : t === 'half' ? HALF_CASTER_SLOTS : THIRD_CASTER_SLOTS;
-    sharedSlots = table[c.level - 1];
-  } else if (slotCasters.length > 1) {
-    let casterLevel = 0;
-    for (const c of slotCasters) {
-      const t = effectiveCasterType(c);
-      casterLevel += t === 'full' ? c.level : t === 'half' ? Math.floor(c.level / 2) : Math.floor(c.level / 3);
-    }
-    if (casterLevel > 0) sharedSlots = FULL_CASTER_SLOTS[Math.min(12, casterLevel) - 1];
-  }
-  const warlock = classLevels.find((c) => c.classId === 'warlock');
-  const pactSlots = warlock ? PACT_MAGIC[warlock.level - 1] : undefined;
-
   return {
     totalLevel,
     classLevels,
@@ -458,7 +493,8 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     acNote,
     armourProfs: [...armourProfs],
     speed,
-    initiative: mods.DEX,
+    // 警覺：先攻 +5
+    initiative: mods.DEX + (featIds.includes('alert') ? 5 : 0),
     savingThrows,
     skills: skillResult.skills,
     skillChoices: skillResult.choices,
@@ -472,6 +508,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     landChoices: grants.landChoices,
     spellStats,
     stormHeart,
+    elementalAffinity,
     spellCritRange: 20 - build.levels.filter((l) => l.featId === 'spell-sniper').length,
     sharedSlots,
     pactSlots,
