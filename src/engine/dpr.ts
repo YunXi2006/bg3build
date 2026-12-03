@@ -35,6 +35,12 @@ export function saveFailChance(dc: number, saveBonus: number): number {
   return Math.min(0.95, Math.max(0.05, pFail));
 }
 
+/** 目標豁免檢定具劣勢（高強法術）：擲兩次取低，兩次都成功才算成功 */
+function saveFail(dc: number, saveBonus: number, disadvantage?: boolean): number {
+  const p = saveFailChance(dc, saveBonus);
+  return disadvantage ? 1 - (1 - p) ** 2 : p;
+}
+
 export interface WeaponAttackInput {
   attackBonus: number;
   targetAC: number;
@@ -194,6 +200,10 @@ export interface SpellDprInput {
   typeMod?: DamageTypeMod;
   /** 某傷害類型每次傷害 + 固定值（元素親和） */
   typeBonus?: { type: string; amount: number };
+  /** 高強法術：目標第一次豁免檢定具劣勢 */
+  saveDisadvantage?: boolean;
+  /** 成雙法術：同時指定的目標數（傷害以總和計） */
+  targets?: number;
 }
 
 export interface DamageTypeMod {
@@ -225,7 +235,8 @@ export function spellDpr(input: SpellDprInput): DprBreakdown | null {
   const { spell } = input;
   // 命中與否都觸發的豁免檢定傷害（白霜之刃的爆炸），豁免檢定成功則無傷
   if (spell.bonusSave) {
-    const pFail = saveFailChance(input.spellDC, input.targetSaveBonus);
+    // 高強法術只影響第一次豁免檢定：主傷害就是豁免型時，爆炸是第二次
+    const pFail = saveFail(input.spellDC, input.targetSaveBonus, input.saveDisadvantage && spell.attack !== 'save');
     const half = !!spell.bonusSave.half;
     let terms = parseDice(spell.bonusSave.dice);
     // 減半型爆炸也隨升環加骰（閃電箭：每環主傷與爆炸各 +1d8）
@@ -239,6 +250,11 @@ export function spellDpr(input: SpellDprInput): DprBreakdown | null {
     result.note.push(
       `另有 ${spell.bonusSave.dice} ${spell.bonusSave.type} 爆炸（豁免檢定失敗率 ${Math.round(pFail * 100)}%${half ? '，成功減半' : ''}，期望 +${extra.toFixed(1)}）`,
     );
+  }
+  if (input.saveDisadvantage) result.note.push('高強法術：目標第一次豁免檢定具劣勢');
+  if (input.targets && input.targets > 1) {
+    result.dpr *= input.targets;
+    result.note.push(`成雙法術：${input.targets} 個目標，傷害合計`);
   }
   if (input.extraDamage) {
     result.dpr += input.extraDamage.amount;
@@ -332,7 +348,7 @@ function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
   }
 
   if (spell.attack === 'save') {
-    const pFail = saveFailChance(input.spellDC, input.targetSaveBonus);
+    const pFail = saveFail(input.spellDC, input.targetSaveBonus, input.saveDisadvantage);
     const dpr = avg * (pFail + (spell.halfOnSave ? (1 - pFail) * 0.5 : 0));
     if (spell.halfOnSave) note.push('豁免檢定成功仍受半傷');
     return { dpr, pHit: pFail, pCrit: 0, perAttack: dpr, note };

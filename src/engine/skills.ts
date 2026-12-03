@@ -82,6 +82,7 @@ export function deriveSkills(
   classLevels: ClassLevelEntry[],
   mods: Record<AbilityKey, number>,
   profBonus: number,
+  invocations: string[] = [],
 ): DerivedSkills {
   const choicesStore = build.subclassChoices ?? {};
   const warnings: string[] = [];
@@ -156,6 +157,12 @@ export function deriveSkills(
       add(prof, 'nature', { key: 'arcane-archer', name: '魔射手學識' });
     }
   });
+
+  // ---- 魔能祈喚：誘導話術 ----
+  if (invocations.includes('beguiling-influence')) {
+    add(prof, 'deception', { key: 'beguiling-influence', name: '誘導話術' });
+    add(prof, 'persuasion', { key: 'beguiling-influence', name: '誘導話術' });
+  }
 
   // ---- 遊俠宿敵 ----
   const favouredEnemies: FavouredEnemyChoiceState[] = [];

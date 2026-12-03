@@ -31,6 +31,8 @@ import {
   type SpellChoiceState,
   type LandChoiceState,
 } from './grants';
+import { deriveClassOptions, type OptionChoiceState } from './classOptions';
+import { INVOCATIONS, METAMAGIC } from '../data/classOptions';
 import {
   FULL_CASTER_SLOTS,
   HALF_CASTER_SLOTS,
@@ -91,6 +93,12 @@ export interface DerivedCharacter {
   grantedSpells: GrantedSpellGroup[];
   spellChoices: SpellChoiceState[];
   landChoices: LandChoiceState[];
+  /** 魔能祈喚／超魔的逐級選擇 */
+  optionChoices: OptionChoiceState[];
+  /** 生效的魔能祈喚 id */
+  invocations: string[];
+  /** 生效的超魔 id */
+  metamagic: string[];
   /**
    * 每個可施放法術（已選＋常備＋種族）的豁免檢定 DC 與法術攻擊加值；
    * fixedLevel = 不消耗法術位、固定以此環數施放（只由種族取得時）
@@ -217,12 +225,24 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     }
   }
 
+  // ---- 魔能祈喚、超魔 ----
+  const classOptions = deriveClassOptions(classLevels, build.subclassChoices ?? {});
+  for (const ch of classOptions.choices) {
+    const title = ch.label.replace(/：選.*$/, '');
+    if (ch.selected.length > ch.count) {
+      warnings.push(`${title}：選了 ${ch.selected.length} 個，上限 ${ch.count} 個。`);
+    } else if (ch.selected.length < ch.count) {
+      warnings.push(`${title}：還有 ${ch.count - ch.selected.length} 個未選（在法術選擇區）。`);
+    }
+  }
+
   // ---- 技能 ----
   const skillResult = deriveSkills(
     build,
     classLevels,
     mods,
     totalLevel > 0 ? proficiencyBonus(totalLevel) : 2,
+    classOptions.invocations,
   );
   warnings.push(...skillResult.warnings);
 
@@ -259,6 +279,15 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
       const feat = FEAT_MAP[lv.featId];
       if (feat) features.push({ name: `專長：${feat.name}`, desc: feat.desc, source: '專長' });
     }
+  }
+
+  for (const id of classOptions.invocations) {
+    const d = INVOCATIONS.find((x) => x.id === id)!;
+    features.push({ name: `魔能祈喚：${d.name}`, desc: d.desc, source: '魔導士', level: d.level });
+  }
+  for (const id of classOptions.metamagic) {
+    const d = METAMAGIC.find((x) => x.id === id)!;
+    features.push({ name: `超魔：${d.name}`, desc: `${d.desc}（${d.cost}）`, source: '術士', level: d.level });
   }
 
   // ---- 龍族血脈：龍族血統（1 級）與元素親和（6 級）----
@@ -343,6 +372,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
       note: tomeWarlock.level >= 5 ? '操縱死屍、加速、召雷術各每長休一次，以 3 環施放、不耗法術位。' : undefined,
     });
   }
+  if (classOptions.group) classGrants.groups.push(classOptions.group);
   const raceGrants = deriveRaceGrants(build.raceId, build.subraceId, totalLevel, build.subclassChoices ?? {});
   const featGrants = deriveFeatGrants(
     build.levels.map((l) => l.featId),
@@ -506,6 +536,9 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     grantedSpells: grants.groups,
     spellChoices: grants.spellChoices,
     landChoices: grants.landChoices,
+    optionChoices: classOptions.choices,
+    invocations: classOptions.invocations,
+    metamagic: classOptions.metamagic,
     spellStats,
     stormHeart,
     elementalAffinity,

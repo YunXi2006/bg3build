@@ -14,6 +14,7 @@ import { CLASS_MAP } from '../data/classes';
 import { encodeBuild } from '../store/share';
 import { useCompareStore, COMPARE_AC, MAX_COMPARE } from '../store/compare';
 import ComparePanel from './ComparePanel';
+import { TWINNABLE } from '../data/classOptions';
 
 const fmtMod = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
@@ -54,7 +55,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [spellId, setSpellId] = useState('fire-bolt');
   const [slotLevel, setSlotLevel] = useState(0);
   const [saveBonus, setSaveBonus] = useState(3);
-  const [agonizing, setAgonizing] = useState(false);
+  const [useTwinned, setUseTwinned] = useState(false);
+  const [useHeightened, setUseHeightened] = useState(false);
+  // 苦痛魔爆是魔能祈喚：選了就一直生效
+  const agonizing = ch.invocations.includes('agonizing-blast');
   const [targetWet, setTargetWet] = useState(false);
   const [useWrath, setUseWrath] = useState(false);
 
@@ -82,7 +86,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       canSmite: !!paladin && paladin.level >= 2,
       hasGwm: feats.includes('great-weapon-master'),
       hasSharpshooter: feats.includes('sharpshooter'),
-      canAgonize: !!warlock && warlock.level >= 2,
+      hasWarlock: !!warlock && warlock.level >= 2,
+      // 飲命者（魔能祈喚，魔導士 12 級）：近戰武器攻擊命中 + 魅力調整值黯蝕傷害
+      lifedrinker: ch.invocations.includes('lifedrinker'),
       // 咒劍士 1 級起、刃之魔契 3 級起：以魅力進行武器攻擊
       chaWeapon: !!warlock && (warlock.subclassId === 'hexblade' || warlock.pactBoon === 'blade'),
       hexblade: warlock?.subclassId === 'hexblade',
@@ -218,6 +224,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     }
     // 兇蠻打手只影響近戰武器（徒手不是武器）
     const savage = detect.hasSavage && !weapon.ranged && !unarmed;
+    // 飲命者（遊戲 IsMeleeWeaponAttack）：固定值，致命一擊不加倍
+    const lifedrinker = detect.lifedrinker && !weapon.ranged && !unarmed;
+    if (lifedrinker) flat += Math.max(0, ch.mods.CHA);
     // 偷襲需要靈巧或遠程武器
     const sneakOk = !!weapon.ranged || (weapon.ability === 'finesse' && !unarmed);
     if (buffActive && buffDef) {
@@ -268,7 +277,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     return {
       atkBonus: atkBonus - (powerAttackOk ? 5 : 0),
       calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks, power,
-      tavern, manifest, savage, sneakOk,
+      tavern, manifest, savage, sneakOk, lifedrinker,
     };
   }, [honourMode, useManifest, fangsActive, weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
@@ -317,6 +326,12 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     spell.level > 0 &&
     (!!fixedLevel || (ch.sharedSlots[effSlot - 1] ?? 0) > 0 || ch.pactSlots?.slotLevel === effSlot);
 
+  // 超魔（只用於真正的法術，不含元素修行與吐息）
+  const realSpell = !!spell && !spell.kiCost && !spell.tag;
+  const canTwin = realSpell && ch.metamagic.includes('twinned') && TWINNABLE.has(spell!.id);
+  const canHeighten =
+    realSpell && ch.metamagic.includes('heightened') && (spell!.attack === 'save' || !!spell!.bonusSave);
+
   const spellResult = useMemo(() => {
     if (!spell || ch.totalLevel === 0) return null;
     const sc =
@@ -326,7 +341,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     const dc = sc?.dc ?? 8 + ch.profBonus;
     const atk = sc?.attackBonus ?? ch.profBonus;
     const slot = spell.level === 0 ? 0 : effSlot;
-    const agMod = agonizing && detect.canAgonize ? ch.mods.CHA : 0;
+    // 遊戲 AgonizingBlast：IsCharismaModifierPositive() 才加
+    const agMod = agonizing ? Math.max(0, ch.mods.CHA) : 0;
     const wrathOn = useWrath && detect.destructiveWrath;
     const typeMod: DamageTypeMod | undefined =
       targetWet || wrathOn
@@ -360,11 +376,13 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         typeMod,
         // 元素親和（遊戲：IsSpell() 且傷害類型相符，戲法也算）
         typeBonus: ea && ea.bonus > 0 && !spell.kiCost && !spell.tag ? { type: ea.element, amount: ea.bonus } : undefined,
+        saveDisadvantage: canHeighten && useHeightened,
+        targets: canTwin && useTwinned ? 2 : 1,
       });
 
     const isSave = spell.attack === 'save';
     return { dc, atk, isSave, calc, result: calc(isSave ? saveBonus : targetAC, isSave) };
-  }, [spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, detect, spellcaster, targetWet, useWrath]);
+  }, [spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, spellcaster, targetWet, useWrath, detect.destructiveWrath, canTwin, useTwinned, canHeighten, useHeightened]);
 
   /* ---------- 圖表資料 ---------- */
   const chartData = useMemo(() => {
@@ -420,7 +438,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       if (smiteActive) parts.push(`至聖斬 ${effSmiteSlot} 環`);
     } else if (spell) {
       parts.push(`${spell.name}${spell.level > 0 ? `（${effSlot} 環）` : ''}`);
-      if (agonizing) parts.push('苦痛魔爆');
+      if (agonizing && spell.id === 'eldritch-blast') parts.push('苦痛魔爆');
+      if (canTwin && useTwinned) parts.push('成雙法術');
+      if (canHeighten && useHeightened) parts.push('高強法術');
       if (targetWet) parts.push('目標濡溼');
       if (useWrath && detect.destructiveWrath) parts.push('毀滅狂怒');
       if (spellResult?.isSave) parts.push(`目標豁免 +${saveBonus}`);
@@ -702,6 +722,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             )}
             {weaponResult.savage && <>・兇蠻打手（傷害骰擲兩次取高）</>}
             {weaponResult.tavern && <>・酒館毆鬥者（命中與傷害 {fmtMod(ch.mods.STR)}）</>}
+            {weaponResult.lifedrinker && <>・飲命者（每次命中 +{Math.max(0, ch.mods.CHA)} 黯蝕）</>}
             {fangsActive && (
               <>（火蛇利牙取代攻擊動作：主攻擊 +1d10 火焰，附贈行動攻擊各 +1d4 火焰）</>
             )}
@@ -756,8 +777,18 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             <div className="rounded bg-red-500/10 px-2 py-1 text-red-300">目前沒有 {spell.level} 環以上的法術位可施放此法術。</div>
           )}
           <div className="flex flex-wrap gap-3">
-            {spell?.id === 'eldritch-blast' && detect.canAgonize && (
-              <Toggle checked={agonizing} onChange={setAgonizing} label={`苦痛魔爆（每道 +${ch.mods.CHA}）`} />
+            {spell?.id === 'eldritch-blast' && detect.hasWarlock && (
+              <span className="self-center text-zinc-400">
+                {agonizing
+                  ? `苦痛魔爆：每道 +${Math.max(0, ch.mods.CHA)}`
+                  : '苦痛魔爆未選（在法術選擇區的魔能祈喚選取後自動計入）'}
+              </span>
+            )}
+            {canTwin && (
+              <Toggle checked={useTwinned} onChange={setUseTwinned} label={`成雙法術（第二個目標，${spell && spell.level > 0 ? effSlot : 1} 術法點）`} />
+            )}
+            {canHeighten && (
+              <Toggle checked={useHeightened} onChange={setUseHeightened} label="高強法術（豁免檢定劣勢，3 術法點）" />
             )}
             <Toggle checked={targetWet} onChange={setTargetWet} label="目標濡溼（閃電、寒冷 ×2，火焰 ×½）" />
             {detect.destructiveWrath && (

@@ -8,6 +8,7 @@ import {
   type LandChoiceState,
   type SpellChoiceState,
 } from '../engine/grants';
+import type { OptionChoiceState } from '../engine/classOptions';
 import { RACE_MAP } from '../data/races';
 import { useBuildStore, type SpellPick } from '../store/build';
 import { SPELLS, SPELL_MAP } from '../data/spells';
@@ -50,6 +51,7 @@ export default function SpellPicker({ ch }: { ch: DerivedCharacter }) {
     groups: ch.grantedSpells.filter((g) => g.classId === classId),
     choices: ch.spellChoices.filter((c) => c.classId === classId),
     lands: ch.landChoices.filter((l) => l.classId === classId),
+    options: ch.optionChoices.filter((o) => o.classId === classId),
   });
 
   return (
@@ -61,14 +63,14 @@ export default function SpellPicker({ ch }: { ch: DerivedCharacter }) {
           <div className="rounded-lg border border-zinc-800/70 bg-zinc-900/50 p-3">
             <span className="font-semibold text-amber-200">種族：{race?.name}</span>
             <span className="ml-2 text-xs text-zinc-500">依角色總等級解鎖，不消耗法術位</span>
-            <GrantBlocks groups={raceGroups} choices={raceChoices} lands={[]} />
+            <GrantBlocks groups={raceGroups} choices={raceChoices} lands={[]} options={[]} />
           </div>
         )}
         {hasFeat && (
           <div className="rounded-lg border border-zinc-800/70 bg-zinc-900/50 p-3">
             <span className="font-semibold text-amber-200">專長法術</span>
             <span className="ml-2 text-xs text-zinc-500">不佔職業名額</span>
-            <GrantBlocks groups={featGroups} choices={featChoices} lands={[]} />
+            <GrantBlocks groups={featGroups} choices={featChoices} lands={[]} options={[]} />
           </div>
         )}
         {ch.casters.map((c) => (
@@ -99,10 +101,11 @@ interface GrantProps {
   groups: GrantedSpellGroup[];
   choices: SpellChoiceState[];
   lands: LandChoiceState[];
+  options: OptionChoiceState[];
 }
 
 function CasterCard({
-  caster, known, groups, choices, lands,
+  caster, known, groups, choices, lands, options,
 }: { caster: CasterInfo; known: SpellPick } & GrantProps) {
   const toggleSpell = useBuildStore((s) => s.toggleSpell);
   const levels = [
@@ -180,7 +183,7 @@ function CasterCard({
       </div>
       {caster.note && <p className="mt-1 text-xs text-zinc-600">{caster.note}</p>}
 
-      <GrantBlocks groups={groups} choices={choices} lands={lands} />
+      <GrantBlocks groups={groups} choices={choices} lands={lands} options={options} />
 
       {/* 已選 */}
       {chosen.length > 0 && (
@@ -342,11 +345,11 @@ function CasterCard({
 }
 
 /** 子職業賦予的常備法術、大地選擇與法術選擇 */
-function GrantBlocks({ groups, choices, lands }: GrantProps) {
+function GrantBlocks({ groups, choices, lands, options }: GrantProps) {
   const setChoice = useBuildStore((s) => s.setChoice);
   const alwaysGroups = groups.filter((g) => g.kind === 'always');
   const expandedGroups = groups.filter((g) => g.kind === 'expanded');
-  if (groups.length === 0 && choices.length === 0 && lands.length === 0) return null;
+  if (groups.length === 0 && choices.length === 0 && lands.length === 0 && options.length === 0) return null;
 
   return (
     <div className="mt-2 space-y-2">
@@ -415,9 +418,55 @@ function GrantBlocks({ groups, choices, lands }: GrantProps) {
         </div>
       )}
 
+      {options.map((o) => (
+        <OptionBlock key={o.key} choice={o} />
+      ))}
+
       {choices.map((c) => (
         <ChoiceBlock key={c.key} choice={c} />
       ))}
+    </div>
+  );
+}
+
+/** 魔能祈喚／超魔：非法術的多選項目 */
+function OptionBlock({ choice }: { choice: OptionChoiceState }) {
+  const setChoice = useBuildStore((s) => s.setChoice);
+  const full = choice.selected.length >= choice.count;
+  const toggle = (id: string) =>
+    setChoice(
+      choice.key,
+      choice.selected.includes(id) ? choice.selected.filter((x) => x !== id) : [...choice.selected, id],
+    );
+
+  return (
+    <div className="rounded-md border border-violet-500/20 px-2.5 py-2">
+      <div className="text-xs text-zinc-300">
+        {choice.label}・<Counter label="已選" n={choice.selected.length} max={choice.count} />
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-1">
+        {choice.options.map((o) => {
+          const on = choice.selected.includes(o.id);
+          const disabled = !on && full;
+          return (
+            <button
+              key={o.id}
+              onClick={() => toggle(o.id)}
+              disabled={disabled}
+              title={`${o.nameEn}：${o.desc}${'cost' in o ? `（${String(o.cost)}）` : ''}`}
+              className={`rounded-md px-2 py-1 text-xs ${
+                on
+                  ? 'bg-violet-500/25 text-violet-200'
+                  : disabled
+                    ? 'cursor-not-allowed bg-zinc-800/40 text-zinc-600'
+                    : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+              }`}
+            >
+              {o.name}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
