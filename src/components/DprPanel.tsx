@@ -57,6 +57,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [saveBonus, setSaveBonus] = useState(3);
   const [useTwinned, setUseTwinned] = useState(false);
   const [useHeightened, setUseHeightened] = useState(false);
+  const [quickId, setQuickId] = useState('');
+  const [quickSlot, setQuickSlot] = useState(0);
   // 苦痛魔爆是魔能祈喚：選了就一直生效
   const agonizing = ch.invocations.includes('agonizing-blast');
   const [targetWet, setTargetWet] = useState(false);
@@ -332,15 +334,36 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const canHeighten =
     realSpell && ch.metamagic.includes('heightened') && (spell!.attack === 'save' || !!spell!.bonusSave);
 
+  // 瞬發法術：附贈動作再施放一個「消耗動作」的法術（BG3 沒有 5e「附贈動作施法後只能再施戲法」的限制）
+  // 主要法術要用動作施放，附贈動作才留給瞬發的那個
+  const canQuicken = ch.metamagic.includes('quickened') && !!spell && spell.action === 'action';
+  const quickOptions = useMemo(
+    () => [...pickedDamage, ...otherDamage].filter((s) => s.action === 'action' && !s.kiCost && !s.tag),
+    [pickedDamage, otherDamage],
+  );
+  const quickSpell = canQuicken ? quickOptions.find((s) => s.id === quickId) : undefined;
+  const slotOptsFor = (s: SpellDef): number[] => {
+    if (s.level === 0) return [];
+    const fixed = ch.spellStats[s.id]?.fixedLevel;
+    if (fixed) return [fixed];
+    const owned = [1, 2, 3, 4, 5, 6].filter(
+      (n) => n >= s.level && ((ch.sharedSlots[n - 1] ?? 0) > 0 || ch.pactSlots?.slotLevel === n),
+    );
+    return owned.length > 0 ? owned : [s.level];
+  };
+  const quickSlotOptions = quickSpell ? slotOptsFor(quickSpell) : [];
+  const effQuickSlot = quickSlotOptions.includes(quickSlot) ? quickSlot : quickSlotOptions[0] ?? 0;
+
   const spellResult = useMemo(() => {
     if (!spell || ch.totalLevel === 0) return null;
-    const sc =
-      ch.spellStats[spell.id] ??
-      ch.spellcasting.find((s) => spell.classes.includes(s.listClassId)) ??
-      spellcaster;
-    const dc = sc?.dc ?? 8 + ch.profBonus;
-    const atk = sc?.attackBonus ?? ch.profBonus;
-    const slot = spell.level === 0 ? 0 : effSlot;
+    const statsOf = (s: SpellDef) => {
+      const sc =
+        ch.spellStats[s.id] ??
+        ch.spellcasting.find((c) => s.classes.includes(c.listClassId)) ??
+        spellcaster;
+      return { dc: sc?.dc ?? 8 + ch.profBonus, atk: sc?.attackBonus ?? ch.profBonus };
+    };
+    const { dc, atk } = statsOf(spell);
     // 遊戲 AgonizingBlast：IsCharismaModifierPositive() 才加
     const agMod = agonizing ? Math.max(0, ch.mods.CHA) : 0;
     const wrathOn = useWrath && detect.destructiveWrath;
@@ -354,35 +377,53 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         : undefined;
     const ea = ch.elementalAffinity;
 
-    const calc = (acOrSave: number, isSave: boolean) =>
-      spellDpr({
-        spell,
-        slotLevel: slot,
+    // 一個法術一次只能套用一種超魔：成雙／高強用在主要法術，瞬發的那個只有瞬發
+    const one = (s: SpellDef, slot: number, acOrSave: number, isSave: boolean, main: boolean) => {
+      const st = statsOf(s);
+      return spellDpr({
+        spell: s,
+        slotLevel: s.level === 0 ? 0 : slot,
         characterLevel: ch.totalLevel,
-        spellAttackBonus: atk,
-        spellDC: dc,
+        spellAttackBonus: st.atk,
+        spellDC: st.dc,
         targetAC: isSave ? targetAC : acOrSave,
         targetSaveBonus: isSave ? acOrSave : saveBonus,
         adv,
         agonizingMod: agMod,
         critRange: ch.spellCritRange,
-        diceOverride: ch.spellStats[spell.id]?.dice,
-        raysOverride: ch.spellStats[spell.id]?.rays,
+        diceOverride: ch.spellStats[s.id]?.dice,
+        raysOverride: ch.spellStats[s.id]?.rays,
         extraDamage:
-          ch.stormHeart && spell.level > 0 && !spell.kiCost && !spell.tag &&
-          /閃電|雷鳴/.test(spell.damage?.type ?? '')
+          ch.stormHeart && s.level > 0 && !s.kiCost && !s.tag &&
+          /閃電|雷鳴/.test(s.damage?.type ?? '')
             ? { amount: ch.stormHeart, note: `風暴之心：6 公尺內敵人各受 ${ch.stormHeart} 傷害（此處計 1 名目標）` }
             : undefined,
         typeMod,
         // 元素親和（遊戲：IsSpell() 且傷害類型相符，戲法也算）
-        typeBonus: ea && ea.bonus > 0 && !spell.kiCost && !spell.tag ? { type: ea.element, amount: ea.bonus } : undefined,
-        saveDisadvantage: canHeighten && useHeightened,
-        targets: canTwin && useTwinned ? 2 : 1,
+        typeBonus: ea && ea.bonus > 0 && !s.kiCost && !s.tag ? { type: ea.element, amount: ea.bonus } : undefined,
+        saveDisadvantage: main && canHeighten && useHeightened,
+        targets: main && canTwin && useTwinned ? 2 : 1,
       });
+    };
+
+    const calc = (acOrSave: number, isSave: boolean) => {
+      const r = one(spell, effSlot, acOrSave, isSave, true);
+      if (!r || !quickSpell) return r;
+      const q = one(quickSpell, effQuickSlot, acOrSave, isSave, false);
+      if (!q) return r;
+      return {
+        ...r,
+        dpr: r.dpr + q.dpr,
+        note: [
+          ...r.note,
+          `瞬發法術：附贈動作施放${quickSpell.name}${quickSpell.level > 0 ? `（${effQuickSlot} 環）` : ''}，期望 +${q.dpr.toFixed(1)}（${q.note.join('、') || '無其他調整'}）`,
+        ],
+      };
+    };
 
     const isSave = spell.attack === 'save';
     return { dc, atk, isSave, calc, result: calc(isSave ? saveBonus : targetAC, isSave) };
-  }, [spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, spellcaster, targetWet, useWrath, detect.destructiveWrath, canTwin, useTwinned, canHeighten, useHeightened]);
+  }, [spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, spellcaster, targetWet, useWrath, detect.destructiveWrath, canTwin, useTwinned, canHeighten, useHeightened, quickSpell, effQuickSlot]);
 
   /* ---------- 圖表資料 ---------- */
   const chartData = useMemo(() => {
@@ -441,6 +482,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       if (agonizing && spell.id === 'eldritch-blast') parts.push('苦痛魔爆');
       if (canTwin && useTwinned) parts.push('成雙法術');
       if (canHeighten && useHeightened) parts.push('高強法術');
+      if (quickSpell) parts.push(`瞬發${quickSpell.name}${quickSpell.level > 0 ? ` ${effQuickSlot} 環` : ''}`);
       if (targetWet) parts.push('目標濡溼');
       if (useWrath && detect.destructiveWrath) parts.push('毀滅狂怒');
       if (spellResult?.isSave) parts.push(`目標豁免 +${saveBonus}`);
@@ -795,6 +837,34 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               <Toggle checked={useWrath} onChange={setUseWrath} label="毀滅狂怒（閃電、雷鳴傷害骰取最大值）" />
             )}
           </div>
+          {ch.metamagic.includes('quickened') && (
+            <div className="flex flex-wrap items-center gap-2 text-zinc-400">
+              {canQuicken ? (
+                <>
+                  瞬發法術（3 術法點）：附贈動作再施放
+                  <select
+                    value={quickSpell?.id ?? ''}
+                    onChange={(e) => { setQuickId(e.target.value); setQuickSlot(SPELL_MAP[e.target.value]?.level ?? 0); }}
+                    className="max-w-56 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200"
+                  >
+                    <option value="">不使用</option>
+                    {quickOptions.map((s) => <SpellOption key={s.id} s={s} />)}
+                  </select>
+                  {quickSpell && quickSpell.level > 0 && (
+                    <select
+                      value={effQuickSlot}
+                      onChange={(e) => setQuickSlot(Number(e.target.value))}
+                      className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200"
+                    >
+                      {quickSlotOptions.map((n) => <option key={n} value={n}>以 {n} 環施放</option>)}
+                    </select>
+                  )}
+                </>
+              ) : (
+                <span>瞬發法術：主要法術需以動作施放，附贈動作才能留給瞬發的法術。</span>
+              )}
+            </div>
+          )}
           <div className="text-zinc-500">
             {spellResult.isSave
               ? <>豁免檢定 DC <b className="text-zinc-300">{spellResult.dc}</b></>
