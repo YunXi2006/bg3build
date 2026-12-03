@@ -130,6 +130,7 @@ function decodeEquipment(eq: unknown): Equipment {
     shieldBonus: num(e.shieldBonus, 2),
     defence: e.defence === true,
     mageArmour: e.mageArmour === true,
+    weapon: item(e.weapon, 'weapon'),
     hands: item(e.hands, 'hands'),
     head: item(e.head, 'head'),
     neck: item(e.neck, 'neck'),

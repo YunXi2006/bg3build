@@ -15,6 +15,7 @@ import { encodeBuild } from '../store/share';
 import { useCompareStore, COMPARE_AC, MAX_COMPARE } from '../store/compare';
 import ComparePanel from './ComparePanel';
 import { TWINNABLE } from '../data/classOptions';
+import { ABILITY_ITEM_MAP } from '../data/abilityItems';
 
 const fmtMod = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
@@ -33,7 +34,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [adv, setAdv] = useState<AdvState>('normal');
 
   // 武器模式
-  const [weaponId, setWeaponId] = useState('greatsword');
+  // 有裝備特殊武器（影響屬性的物品）時預設用它
+  const [weaponId, setWeaponId] = useState(() => (build.equipment?.weapon ? 'equipped' : 'greatsword'));
   const [weaponBonus, setWeaponBonus] = useState(0);
   const [style, setStyle] = useState<FightingStyle>('none');
   const [useRage, setUseRage] = useState(false);
@@ -146,8 +148,17 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       dice: `${n}d8`, ability: 'finesse', damageType: '心靈', light: true,
     };
   }, [shadowBladeTop]);
-  const effWeaponId = weaponId === 'shadow-blade' && !shadowBlade ? 'greatsword' : weaponId;
-  const weapon = effWeaponId === 'shadow-blade' ? shadowBlade : WEAPON_MAP[effWeaponId];
+  const equippedItem = build.equipment?.weapon ? ABILITY_ITEM_MAP[build.equipment.weapon] : undefined;
+  const equippedWeapon = useMemo((): WeaponDef | undefined => {
+    const base = equippedItem?.weapon ? WEAPON_MAP[equippedItem.weapon.base] : undefined;
+    return base && equippedItem ? { ...base, id: 'equipped', name: equippedItem.name } : undefined;
+  }, [equippedItem]);
+  const effWeaponId =
+    (weaponId === 'shadow-blade' && !shadowBlade) || (weaponId === 'equipped' && !equippedWeapon) ? 'greatsword' : weaponId;
+  // 特殊武器的附魔固定，不用手動選
+  const effBonus = effWeaponId === 'equipped' ? equippedItem?.weapon?.bonus ?? 0 : weaponBonus;
+  const weapon =
+    effWeaponId === 'shadow-blade' ? shadowBlade : effWeaponId === 'equipped' ? equippedWeapon : WEAPON_MAP[effWeaponId];
   // 至聖斬只能用於近戰武器攻擊
   const smiteWeaponOk = !!weapon && !weapon.ranged && weaponId !== 'unarmed';
   const smiteActive =
@@ -204,11 +215,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     const powerAvailable = weapon.ranged ? detect.hasSharpshooter : detect.hasGwm && !!weapon.heavy;
     const powerAttackOk = usePowerAttack && powerAvailable;
 
-    let flat = abilityMod + weaponBonus;
+    let flat = abilityMod + effBonus;
     if (useRage && detect.hasBarb && !weapon.ranged) flat += detect.rageBonus;
     if (style === 'duelling' && !weapon.ranged && !weapon.twoHanded) flat += 2;
 
-    let atkBonus = abilityMod + ch.profBonus + weaponBonus + ch.itemAttackBonus;
+    let atkBonus = abilityMod + ch.profBonus + effBonus + ch.itemAttackBonus;
     if (style === 'archery' && weapon.ranged) atkBonus += 2;
 
     const perHit: string[] = [];
@@ -281,7 +292,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks, power,
       tavern, manifest, savage, sneakOk, lifedrinker,
     };
-  }, [honourMode, useManifest, fangsActive, weapon, weaponId, weaponBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
+  }, [honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
   /* ---------- 法術 DPR ---------- */
   // 已選的傷害法術排前面，其次是可用法術表中的其他傷害法術
@@ -465,7 +476,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const compareDetail = (): string => {
     const parts: string[] = [];
     if (mode === 'weapon' && weapon) {
-      parts.push(`${weapon.name}${weaponBonus ? ` +${weaponBonus}` : ''}`);
+      parts.push(`${weapon.name}${effBonus ? ` +${effBonus}` : ''}`);
       if (style !== 'none') parts.push(STYLE_LABEL[style]);
       if (bonusAttacks) parts.push(bonusAttacks === 2 ? '疾風連擊' : bonusAttacks > 2 ? `附贈攻擊 ×${bonusAttacks}` : '附贈攻擊');
       if (weaponResult?.manifest) parts.push('具現');
@@ -563,6 +574,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         <div className="space-y-2 text-xs">
           <div className="flex flex-wrap gap-2">
             <select value={effWeaponId} onChange={(e) => setWeaponId(e.target.value)} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
+              {equippedWeapon && (
+                <option value="equipped">
+                  {equippedWeapon.name}（{equippedWeapon.dice}{equippedItem?.weapon?.bonus ? ` +${equippedItem.weapon.bonus}` : ''}，已裝備）
+                </option>
+              )}
               {shadowBlade && (
                 <option value="shadow-blade">{shadowBlade.name}（{shadowBlade.dice} 心靈）</option>
               )}
@@ -570,9 +586,13 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
                 <option key={w.id} value={w.id}>{w.name}（{w.id === 'unarmed' ? detect.monkDie : w.dice}）</option>
               ))}
             </select>
-            <select value={weaponBonus} onChange={(e) => setWeaponBonus(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
-              {[0, 1, 2, 3].map((n) => <option key={n} value={n}>+{n} 武器</option>)}
-            </select>
+            {effWeaponId === 'equipped' ? (
+              <span className="self-center text-zinc-400">+{effBonus} 武器（物品固定）</span>
+            ) : (
+              <select value={weaponBonus} onChange={(e) => setWeaponBonus(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
+                {[0, 1, 2, 3].map((n) => <option key={n} value={n}>+{n} 武器</option>)}
+              </select>
+            )}
             <select value={style} onChange={(e) => setStyle(e.target.value as FightingStyle)} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
               <option value="none">無戰鬥風格</option>
               <option value="archery">箭術（遠端 +2 命中）</option>

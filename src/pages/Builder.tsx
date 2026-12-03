@@ -386,7 +386,7 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-zinc-800/70 pt-3 text-sm text-zinc-400">
         <span className="text-xs text-zinc-500">影響屬性的物品</span>
-        {(['hands', 'head', 'neck', 'elixir'] as const).map((slot) => (
+        {(['weapon', 'hands', 'head', 'neck', 'elixir'] as const).map((slot) => (
           <select
             key={slot}
             value={eq[slot] ?? ''}

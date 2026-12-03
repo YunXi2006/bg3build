@@ -5,7 +5,7 @@
 
 import type { AbilityKey } from '../types';
 
-export type ItemSlot = 'hands' | 'head' | 'neck' | 'elixir';
+export type ItemSlot = 'weapon' | 'hands' | 'head' | 'neck' | 'elixir';
 
 export interface AbilityEffect {
   ability: AbilityKey;
@@ -22,11 +22,14 @@ export interface AbilityItemDef {
   effects: AbilityEffect[];
   /** 攻擊擲骰加值（敏捷手套 RollBonus(Attack, 1)） */
   attackBonus?: number;
+  /** 武器：基本武器種類（data/weapons 的 id）與附魔加值 */
+  weapon?: { base: string; bonus: number };
   /** 其他效果說明 */
   note?: string;
 }
 
 export const SLOT_NAME: Record<ItemSlot, string> = {
+  weapon: '武器',
   hands: '手套',
   head: '頭飾',
   neck: '護身符',
@@ -34,6 +37,16 @@ export const SLOT_NAME: Record<ItemSlot, string> = {
 };
 
 export const ABILITY_ITEMS: AbilityItemDef[] = [
+  // 武器（Weapon.txt；附魔取自繼承的 WPN_<種類>_N 或自身的 DefaultBoosts）
+  { id: 'club-hill-giant', name: '山丘巨人力量短棒', nameEn: 'Club of Hill Giant Strength', slot: 'weapon',
+    effects: [{ ability: 'STR', set: 19 }], weapon: { base: 'club', bonus: 0 } },
+  { id: 'handmaidens-mace', name: '侍女硬頭錘', nameEn: "Handmaiden's Mace", slot: 'weapon',
+    effects: [{ ability: 'STR', set: 18 }], weapon: { base: 'mace', bonus: 2 } },
+  { id: 'harmonium-halberd', name: '風琴長戟', nameEn: 'Harmonium Halberd', slot: 'weapon',
+    effects: [{ ability: 'STR', add: 2, max: 23 }, { ability: 'INT', add: -1 }, { ability: 'WIS', add: -1 }],
+    weapon: { base: 'halberd', bonus: 1 } },
+  { id: 'duke-ravengard-longsword', name: '雷文伽德公爵的長劍', nameEn: "Duke Ravengard's Longsword", slot: 'weapon',
+    effects: [{ ability: 'CHA', add: 2 }], weapon: { base: 'longsword', bonus: 1 } },
   { id: 'gauntlets-hill-giant', name: '山丘巨人的力量鐵手套', nameEn: 'Gauntlets of Hill Giant Strength', slot: 'hands',
     effects: [{ ability: 'STR', set: 23 }], note: '力量豁免檢定 +1' },
   { id: 'gloves-of-dexterity', name: '敏捷手套', nameEn: 'Gloves of Dexterity', slot: 'hands',
@@ -63,8 +76,11 @@ export const MIRROR_OF_LOSS = { name: '失落之鏡', add: 2, max: 24 };
 
 export function itemEffectText(item: AbilityItemDef, abilityName: (a: AbilityKey) => string): string {
   const parts = item.effects.map((e) =>
-    e.set !== undefined ? `${abilityName(e.ability)}變為 ${e.set}` : `${abilityName(e.ability)} +${e.add}（上限 ${e.max}）`,
+    e.set !== undefined
+      ? `${abilityName(e.ability)}變為 ${e.set}`
+      : `${abilityName(e.ability)} ${e.add! > 0 ? '+' : '−'}${Math.abs(e.add!)}${e.max !== undefined ? `（上限 ${e.max}）` : ''}`,
   );
+  if (item.weapon?.bonus) parts.unshift(`+${item.weapon.bonus} 武器`);
   if (item.note) parts.push(item.note);
   return parts.join('，');
 }

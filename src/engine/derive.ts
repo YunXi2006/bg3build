@@ -172,19 +172,21 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   // ---- 裝備、靈藥、失落之鏡（遊戲：先加 Ability(+n, 上限)，再套 AbilityOverrideMinimum）----
   const itemNotes: string[] = [];
   const eqp = build.equipment ?? {};
-  const items = [eqp.hands, eqp.head, eqp.neck, eqp.elixir]
+  const items = [eqp.weapon, eqp.hands, eqp.head, eqp.neck, eqp.elixir]
     .map((id) => (id ? ABILITY_ITEM_MAP[id] : undefined))
     .filter((i): i is NonNullable<typeof i> => !!i);
-  const adds: { ability: AbilityKey; add: number; max: number; source: string }[] = [
+  const adds: { ability: AbilityKey; add: number; max?: number; source: string }[] = [
     ...items.flatMap((i) =>
-      i.effects.filter((e) => e.add !== undefined).map((e) => ({ ability: e.ability, add: e.add!, max: e.max!, source: i.name }))),
+      i.effects.filter((e) => e.add !== undefined).map((e) => ({ ability: e.ability, add: e.add!, max: e.max, source: i.name }))),
     ...(eqp.mirror ? [{ ability: eqp.mirror, add: MIRROR_OF_LOSS.add, max: MIRROR_OF_LOSS.max, source: MIRROR_OF_LOSS.name }] : []),
   ];
   for (const a of adds) {
     const before = abilities[a.ability];
-    abilities[a.ability] = before >= a.max ? before : Math.min(a.max, before + a.add);
+    // 有上限的加值：加完不超過上限、原本已超過則不變；沒有上限的（含減值）直接加
+    abilities[a.ability] =
+      a.max === undefined ? before + a.add : before >= a.max ? before : Math.min(a.max, before + a.add);
     itemNotes.push(
-      abilities[a.ability] > before
+      abilities[a.ability] !== before
         ? `${a.source}：${ABILITY_NAMES[a.ability]} ${before} → ${abilities[a.ability]}`
         : `${a.source}：${ABILITY_NAMES[a.ability]}已達上限 ${a.max}，沒有效果`,
     );
