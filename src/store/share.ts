@@ -2,6 +2,7 @@
 
 import type { AbilityKey } from '../types';
 import type { BuildState, Equipment, LevelChoice, SpellPick } from './build';
+import { ABILITY_ITEM_MAP, type ItemSlot } from '../data/abilityItems';
 
 const ABILITY_ORDER: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
@@ -114,6 +115,9 @@ function decodeChoices(sc: unknown): Record<string, string[]> {
   return out;
 }
 
+const item = (v: unknown, slot: ItemSlot) =>
+  typeof v === 'string' && ABILITY_ITEM_MAP[v]?.slot === slot ? v : undefined;
+
 function decodeEquipment(eq: unknown): Equipment {
   if (!eq || typeof eq !== 'object') return {};
   const e = eq as Record<string, unknown>;
@@ -126,6 +130,11 @@ function decodeEquipment(eq: unknown): Equipment {
     shieldBonus: num(e.shieldBonus, 2),
     defence: e.defence === true,
     mageArmour: e.mageArmour === true,
+    hands: item(e.hands, 'hands'),
+    head: item(e.head, 'head'),
+    neck: item(e.neck, 'neck'),
+    elixir: item(e.elixir, 'elixir'),
+    mirror: ABILITY_ORDER.includes(e.mirror as AbilityKey) ? (e.mirror as AbilityKey) : undefined,
   };
 }
 

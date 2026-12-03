@@ -10,6 +10,13 @@ import { CLASSES, CLASS_MAP } from '../data/classes';
 import { SKILL_MAP } from '../data/skills';
 import { FEATS, FEAT_MAP } from '../data/feats';
 import { ARMOURS, ARMOUR_MAP, ARMOUR_TYPE_NAME } from '../data/armour';
+import {
+  ABILITY_ITEMS,
+  ABILITY_ITEM_MAP,
+  MIRROR_OF_LOSS,
+  SLOT_NAME,
+  itemEffectText,
+} from '../data/abilityItems';
 import { ABILITY_NAMES, type AbilityKey } from '../types';
 import CharacterPanel from '../components/CharacterPanel';
 import DprPanel from '../components/DprPanel';
@@ -377,6 +384,40 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
           </label>
         )}
       </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-zinc-800/70 pt-3 text-sm text-zinc-400">
+        <span className="text-xs text-zinc-500">影響屬性的物品</span>
+        {(['hands', 'head', 'neck', 'elixir'] as const).map((slot) => (
+          <select
+            key={slot}
+            value={eq[slot] ?? ''}
+            onChange={(e) => setEquipment({ [slot]: e.target.value || undefined })}
+            title={eq[slot] ? itemEffectText(ABILITY_ITEM_MAP[eq[slot]!], (a) => ABILITY_NAMES[a]) : undefined}
+            className={sel}
+          >
+            <option value="">{SLOT_NAME[slot]}：無</option>
+            {ABILITY_ITEMS.filter((i) => i.slot === slot).map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name}（{itemEffectText({ ...i, note: undefined }, (a) => ABILITY_NAMES[a])}）
+              </option>
+            ))}
+          </select>
+        ))}
+        <select
+          value={eq.mirror ?? ''}
+          onChange={(e) => setEquipment({ mirror: (e.target.value || undefined) as AbilityKey | undefined })}
+          className={sel}
+        >
+          <option value="">{MIRROR_OF_LOSS.name}：未使用</option>
+          {(Object.keys(ABILITY_NAMES) as AbilityKey[]).map((a) => (
+            <option key={a} value={a}>
+              {MIRROR_OF_LOSS.name}：{ABILITY_NAMES[a]} +{MIRROR_OF_LOSS.add}（上限 {MIRROR_OF_LOSS.max}）
+            </option>
+          ))}
+        </select>
+      </div>
+      {ch.itemNotes.length > 0 && (
+        <p className="mt-1.5 text-xs text-zinc-500">{ch.itemNotes.join('；')}</p>
+      )}
       <p className="mt-2 text-sm text-zinc-300">
         AC <b className="text-amber-300">{ch.ac}</b>
         <span className="ml-2 text-xs text-zinc-500">{ch.acNote}</span>

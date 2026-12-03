@@ -1,7 +1,7 @@
 // 角色推導引擎：由 Build 選擇序列推導出角色的所有數值與已獲得能力
 
 import type { AbilityKey } from '../types';
-import { proficiencyBonus } from '../types';
+import { proficiencyBonus, ABILITY_NAMES } from '../types';
 import type { BuildState } from '../store/build';
 import { CLASS_MAP } from '../data/classes';
 import { RACE_MAP } from '../data/races';
@@ -9,6 +9,7 @@ import { FEAT_MAP, halfAsiAbility } from '../data/feats';
 import { SPELL_MAP } from '../data/spells';
 import { breathDice } from '../data/breathWeapons';
 import { DRACONIC_ANCESTRIES } from '../data/subclassSpells';
+import { ABILITY_ITEM_MAP, MIRROR_OF_LOSS } from '../data/abilityItems';
 import { armourProficiencies, computeAc, type ArmourProf } from './armour';
 import {
   PACT_BOON_MAP,
@@ -123,6 +124,10 @@ export interface DerivedCharacter {
   /** 共用法術位（多職業合算），索引 = 環數-1 */
   sharedSlots: number[];
   pactSlots?: { slots: number; slotLevel: number };
+  /** 物品、靈藥、失落之鏡對屬性的實際影響與其他效果說明 */
+  itemNotes: string[];
+  /** 物品給的攻擊擲骰加值（武器與法術攻擊都算） */
+  itemAttackBonus: number;
   warnings: string[];
 }
 
@@ -164,6 +169,41 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     const half = halfAsiAbility(lv.featId, lv.featAbility);
     if (half) abilities[half] = Math.min(20, abilities[half] + 1);
   }
+  // ---- 裝備、靈藥、失落之鏡（遊戲：先加 Ability(+n, 上限)，再套 AbilityOverrideMinimum）----
+  const itemNotes: string[] = [];
+  const eqp = build.equipment ?? {};
+  const items = [eqp.hands, eqp.head, eqp.neck, eqp.elixir]
+    .map((id) => (id ? ABILITY_ITEM_MAP[id] : undefined))
+    .filter((i): i is NonNullable<typeof i> => !!i);
+  const adds: { ability: AbilityKey; add: number; max: number; source: string }[] = [
+    ...items.flatMap((i) =>
+      i.effects.filter((e) => e.add !== undefined).map((e) => ({ ability: e.ability, add: e.add!, max: e.max!, source: i.name }))),
+    ...(eqp.mirror ? [{ ability: eqp.mirror, add: MIRROR_OF_LOSS.add, max: MIRROR_OF_LOSS.max, source: MIRROR_OF_LOSS.name }] : []),
+  ];
+  for (const a of adds) {
+    const before = abilities[a.ability];
+    abilities[a.ability] = before >= a.max ? before : Math.min(a.max, before + a.add);
+    itemNotes.push(
+      abilities[a.ability] > before
+        ? `${a.source}：${ABILITY_NAMES[a.ability]} ${before} → ${abilities[a.ability]}`
+        : `${a.source}：${ABILITY_NAMES[a.ability]}已達上限 ${a.max}，沒有效果`,
+    );
+  }
+  for (const i of items) {
+    for (const e of i.effects) {
+      if (e.set === undefined) continue;
+      const before = abilities[e.ability];
+      abilities[e.ability] = Math.max(before, e.set);
+      itemNotes.push(
+        e.set > before
+          ? `${i.name}：${ABILITY_NAMES[e.ability]} ${before} → ${e.set}`
+          : `${i.name}：${ABILITY_NAMES[e.ability]}已是 ${before}，沒有效果`,
+      );
+    }
+    if (i.note) itemNotes.push(`${i.name}：${i.note}`);
+  }
+  const itemAttackBonus = items.reduce((n, i) => n + (i.attackBonus ?? 0), 0);
+
   const mods = Object.fromEntries(
     (Object.keys(abilities) as AbilityKey[]).map((k) => [k, mod(abilities[k])]),
   ) as Record<AbilityKey, number>;
@@ -353,7 +393,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     className: c.className,
     ability: c.ability,
     dc: 8 + profBonus + mods[c.ability],
-    attackBonus: profBonus + mods[c.ability],
+    attackBonus: profBonus + mods[c.ability] + itemAttackBonus,
   }));
 
   // ---- 子職業賦予的法術 ----
@@ -455,7 +495,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   const spellStats: DerivedCharacter['spellStats'] = {};
   const statFor = (ability: AbilityKey) => ({
     dc: 8 + profBonus + mods[ability],
-    attackBonus: profBonus + mods[ability],
+    attackBonus: profBonus + mods[ability] + itemAttackBonus,
   });
   // 職業來源優先（可用法術位升環），種族來源最後補上
   for (const g of classGrants.groups) {
@@ -545,6 +585,8 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     spellCritRange: 20 - build.levels.filter((l) => l.featId === 'spell-sniper').length,
     sharedSlots,
     pactSlots,
+    itemNotes,
+    itemAttackBonus,
     warnings,
   };
 }

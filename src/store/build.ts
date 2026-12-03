@@ -38,6 +38,13 @@ export interface Equipment {
   defence?: boolean;
   /** 魔法護甲（法術）：未著甲時 AC = 13 + 敏捷 */
   mageArmour?: boolean;
+  /** 影響屬性值的手套／頭飾／護身符／靈藥（data/abilityItems 的 id） */
+  hands?: string;
+  head?: string;
+  neck?: string;
+  elixir?: string;
+  /** 失落之鏡 +2 的屬性 */
+  mirror?: AbilityKey;
 }
 
 export interface BuildState {

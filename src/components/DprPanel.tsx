@@ -206,7 +206,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     if (useRage && detect.hasBarb && !weapon.ranged) flat += detect.rageBonus;
     if (style === 'duelling' && !weapon.ranged && !weapon.twoHanded) flat += 2;
 
-    let atkBonus = abilityMod + ch.profBonus + weaponBonus;
+    let atkBonus = abilityMod + ch.profBonus + weaponBonus + ch.itemAttackBonus;
     if (style === 'archery' && weapon.ranged) atkBonus += 2;
 
     const perHit: string[] = [];
