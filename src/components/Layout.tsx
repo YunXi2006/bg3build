@@ -6,6 +6,8 @@ const NAV_ITEMS: { to: string; label: string; end?: boolean; highlight?: boolean
   { to: '/classes', label: '職業' },
   { to: '/races', label: '種族' },
   { to: '/spells', label: '法術' },
+  { to: '/feats', label: '專長' },
+  { to: '/weapons', label: '武器' },
   { to: '/skills', label: '技能與背景' },
   { to: '/builder', label: 'Build 模擬器', highlight: true },
 ];

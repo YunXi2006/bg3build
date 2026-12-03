@@ -3,11 +3,15 @@ import { CLASSES } from '../data/classes';
 import { RACES } from '../data/races';
 import { SKILLS } from '../data/skills';
 import { SPELLS } from '../data/spells';
+import { FEATS } from '../data/feats';
+import { WEAPONS } from '../data/weapons';
 
 const CARDS = [
   { to: '/classes', title: '職業', count: `${CLASSES.length} 職業・${CLASSES.reduce((n, c) => n + c.subclasses.length, 0)} 子職業`, desc: '瀏覽 12 個職業的完整等級進度、特性與法術位成長。' },
   { to: '/races', title: '種族', count: `${RACES.length} 種族・${RACES.reduce((n, r) => n + r.subraces.length, 0)} 亞種`, desc: '各種族與亞種的特性、速度與天賦能力。' },
   { to: '/spells', title: '法術', count: `${SPELLS.length} 個法術・0~6 環`, desc: '可依環數、職業、學派與施法動作篩選搜尋。' },
+  { to: '/feats', title: '專長', count: `${FEATS.length} 個專長`, desc: '每個專長的效果、半屬性 +1，以及模擬器會計算哪些。' },
+  { to: '/weapons', title: '武器', count: `${WEAPONS.filter((w) => w.category).length} 種武器`, desc: '傷害骰、靈巧／重型／兩用等屬性，以及哪些職業擅長。' },
   { to: '/skills', title: '技能與背景', count: `${SKILLS.length} 技能・12 背景`, desc: '18 項技能與對應屬性，以及各背景給予的擅長。' },
 ];
 

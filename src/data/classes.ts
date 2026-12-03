@@ -102,7 +102,7 @@ export const CLASSES: ClassDef[] = [
     primaryAbilities: ['WIS'],
     savingThrows: ['WIS', 'CHA'],
     armor: ['輕甲', '中甲', '盾牌'],
-    weapons: ['簡易武器'],
+    weapons: ['簡易武器', '釘頭錘', '鏈枷'],
     skillChoices: {
       count: 2,
       from: ['history', 'insight', 'medicine', 'persuasion', 'religion'],
@@ -142,7 +142,7 @@ export const CLASSES: ClassDef[] = [
     primaryAbilities: ['WIS'],
     savingThrows: ['INT', 'WIS'],
     armor: ['輕甲', '中甲', '盾牌'],
-    weapons: ['棍棒', '匕首', '標槍', '硬頭錘', '長棍', '彎刀', '短矛'],
+    weapons: ['短棒', '匕首', '標槍', '硬頭錘', '長棍', '彎刀', '鐮刀', '短矛'],
     skillChoices: {
       count: 2,
       from: ['arcana', 'animal-handling', 'insight', 'medicine', 'nature', 'perception', 'religion', 'survival'],
