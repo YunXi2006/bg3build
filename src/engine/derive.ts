@@ -115,27 +115,6 @@ export interface DerivedCharacter {
   warnings: string[];
 }
 
-/** 身兼多職屬性門檻：每個群組中至少一項屬性 ≥ 13 */
-export const MULTICLASS_REQ: Record<string, AbilityKey[][]> = {
-  barbarian: [['STR']],
-  bard: [['CHA']],
-  cleric: [['WIS']],
-  druid: [['WIS']],
-  fighter: [['STR', 'DEX']],
-  monk: [['DEX'], ['WIS']],
-  paladin: [['STR'], ['CHA']],
-  ranger: [['DEX'], ['WIS']],
-  rogue: [['DEX']],
-  sorcerer: [['CHA']],
-  warlock: [['CHA']],
-  wizard: [['INT']],
-};
-
-export function meetsMulticlassReq(classId: string, abilities: Record<AbilityKey, number>): boolean {
-  const groups = MULTICLASS_REQ[classId] ?? [];
-  return groups.every((group) => group.some((a) => abilities[a] >= 13));
-}
-
 /** 亞種速度覆寫 */
 const SUBRACE_SPEED: Record<string, number> = {
   'wood-elf': 10.5,
@@ -177,15 +156,6 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   const mods = Object.fromEntries(
     (Object.keys(abilities) as AbilityKey[]).map((k) => [k, mod(abilities[k])]),
   ) as Record<AbilityKey, number>;
-
-  // ---- 身兼多職門檻檢查 ----
-  if (classLevels.length > 1) {
-    for (const { classId } of classLevels) {
-      if (!meetsMulticlassReq(classId, abilities)) {
-        warnings.push(`身兼多職「${CLASS_MAP[classId]?.name ?? classId}」需要其主屬性達 13。`);
-      }
-    }
-  }
 
   // ---- HP ----
   const hasTough = build.levels.some((l) => l.featId === 'tough');

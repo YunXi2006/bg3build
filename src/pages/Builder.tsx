@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useBuildStore, pointsSpent, POINT_BUY_TOTAL, type LevelChoice } from '../store/build';
 import { encodeBuild, decodeBuild } from '../store/share';
-import { deriveCharacter, meetsMulticlassReq, featLevelsOf, type DerivedCharacter } from '../engine/derive';
+import { deriveCharacter, featLevelsOf, type DerivedCharacter } from '../engine/derive';
 import { FAVOURED_ENEMIES } from '../engine/skills';
 import { PACT_BOONS, PACT_BOON_MAP, type PactBoonId } from '../data/pactBoons';
 import { RACES, RACE_MAP } from '../data/races';
@@ -442,15 +442,7 @@ function SkillChips({
 
 /* ---------- 等級時間軸 ---------- */
 function LevelSection() {
-  const { levels, abilities, bonus2, bonus1, addLevel, removeLastLevel } = useBuildStore();
-
-  // 身兼多職門檻以最終屬性（含種族加值）檢查
-  const finalAbilities = useMemo(() => {
-    const a = { ...abilities };
-    if (bonus2) a[bonus2] += 2;
-    if (bonus1) a[bonus1] += 1;
-    return a;
-  }, [abilities, bonus2, bonus1]);
+  const { levels, addLevel, removeLastLevel } = useBuildStore();
 
   const existingClasses = [...new Set(levels.map((l) => l.classId))];
 
@@ -480,24 +472,12 @@ function LevelSection() {
           </div>
           <div className="flex flex-wrap gap-1.5">
             {CLASSES.map((c) => {
-              // 身兼多職檢查：新增第二個職業（或已身兼多職）時，新舊職業都要達標
-              const isNewClass = !existingClasses.includes(c.id);
-              const multiclassing = levels.length > 0 && (existingClasses.length > 1 || isNewClass);
-              const ok =
-                !multiclassing ||
-                (meetsMulticlassReq(c.id, finalAbilities) &&
-                  existingClasses.every((id) => meetsMulticlassReq(id, finalAbilities)));
+              // BG3 兼職沒有屬性門檻（不同於 D&D 5e 的主屬性 13），任何職業都能升
               return (
                 <button
                   key={c.id}
-                  disabled={!ok}
                   onClick={() => addLevel(c.id)}
-                  title={ok ? c.name : '身兼多職需要雙方職業的主屬性達 13'}
-                  className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
-                    ok
-                      ? 'bg-zinc-800 text-zinc-300 hover:bg-amber-500/20 hover:text-amber-300'
-                      : 'cursor-not-allowed bg-zinc-800/40 text-zinc-600'
-                  }`}
+                  className="rounded-md bg-zinc-800 px-3 py-1.5 text-sm text-zinc-300 transition-colors hover:bg-amber-500/20 hover:text-amber-300"
                 >
                   {c.name}
                   {existingClasses.includes(c.id) && (
