@@ -20,6 +20,7 @@ import {
 import { ABILITY_NAMES, type AbilityKey } from '../types';
 import CharacterPanel from '../components/CharacterPanel';
 import DprPanel from '../components/DprPanel';
+import DamageTakenPanel from '../components/DamageTakenPanel';
 import SpellPicker from '../components/SpellPicker';
 
 const ABILITY_ORDER: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
@@ -87,9 +88,37 @@ export default function Builder() {
           <SpellPicker ch={ch} />
         </div>
         <div className="space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-          <DprPanel ch={ch} build={build} />
+          <SimTabs ch={ch} build={build} />
           <CharacterPanel ch={ch} />
         </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- 模擬：傷害輸出／承受傷害（兩邊都保持掛載，切換不會遺失設定）---------- */
+function SimTabs({ ch, build }: { ch: DerivedCharacter; build: ReturnType<typeof useBuildStore.getState> }) {
+  const [tab, setTab] = useState<'dpr' | 'taken'>('dpr');
+  return (
+    <div>
+      <div className="mb-2 flex rounded-lg bg-zinc-900/80 p-0.5 text-xs">
+        {([['dpr', '傷害輸出'], ['taken', '承受傷害']] as const).map(([id, label]) => (
+          <button
+            key={id}
+            onClick={() => setTab(id)}
+            className={`flex-1 rounded-md py-1.5 ${
+              tab === id ? (id === 'dpr' ? 'bg-amber-500/20 text-amber-200' : 'bg-rose-500/20 text-rose-200') : 'text-zinc-400'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className={tab === 'dpr' ? 'space-y-4' : 'hidden'}>
+        <DprPanel ch={ch} build={build} />
+      </div>
+      <div className={tab === 'taken' ? '' : 'hidden'}>
+        <DamageTakenPanel ch={ch} />
       </div>
     </div>
   );

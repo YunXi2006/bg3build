@@ -56,6 +56,24 @@ export interface DefenceInfo {
   traits: DefenceTrait[];
   /** 常駐的抗性／免疫，依傷害類型彙整（承傷計算用） */
   resistMap: Partial<Record<DamageType, 'resist' | 'immune'>>;
+  /** 承傷計算用的數值 */
+  combat: {
+    /** 非魔法物理傷害固定減免（重甲大師且穿重甲） */
+    flatReduction: number;
+    evasion: boolean;
+    /** 撥擋飛彈平均減免（武僧 3 級起） */
+    deflectAvg?: number;
+    /** 劍歌的 AC 加值 */
+    bladesongAc?: number;
+    rage: boolean;
+    /** 荒蠻之心（可選蠻熊之心） */
+    wildheart: boolean;
+    uncannyDodge: boolean;
+    defensiveDuellist: boolean;
+    wardingFlare: boolean;
+    /** 盾牌大師格擋（需持盾） */
+    shieldBlock: boolean;
+  };
 }
 
 export interface DefenceInput {
@@ -311,5 +329,18 @@ export function deriveDefence(input: DefenceInput): DefenceInfo {
     }
   }
 
-  return { saves, resistances, traits, resistMap };
+  const combat: DefenceInfo['combat'] = {
+    flatReduction: feat('heavy-armour-master') && armour?.type === 'heavy' ? 3 : 0,
+    evasion: monk >= 7 || rogue >= 7,
+    deflectAvg: monk >= 3 ? 5.5 + mods.DEX + monk : undefined,
+    bladesongAc: sub('wizard', 'bladesinging', 2) ? (wizard >= 9 ? 4 : wizard >= 5 ? 3 : 2) : undefined,
+    rage: barb >= 1,
+    wildheart: sub('barbarian', 'wildheart', 3),
+    uncannyDodge: rogue >= 5,
+    defensiveDuellist: feat('defensive-duellist'),
+    wardingFlare: sub('cleric', 'light', 1),
+    shieldBlock: feat('shield-master') && shield,
+  };
+
+  return { saves, resistances, traits, resistMap, combat };
 }
