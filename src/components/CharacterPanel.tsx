@@ -5,6 +5,7 @@ import { CLASS_MAP } from '../data/classes';
 import { SKILL_MAP } from '../data/skills';
 import { SPELL_MAP } from '../data/spells';
 import { RACE_SOURCE, FEAT_SOURCE } from '../engine/grants';
+import DefencePanel from './DefencePanel';
 
 const ABILITY_ORDER: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
@@ -167,6 +168,8 @@ export default function CharacterPanel({ ch }: { ch: DerivedCharacter }) {
           )}
         </div>
       )}
+
+      <DefencePanel ch={ch} />
 
       {/* 技能擅長 */}
       {ch.totalLevel > 0 && (

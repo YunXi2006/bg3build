@@ -33,6 +33,7 @@ import {
   type LandChoiceState,
 } from './grants';
 import { deriveClassOptions, type OptionChoiceState } from './classOptions';
+import { deriveDefence, type DefenceInfo } from './defence';
 import { INVOCATIONS, METAMAGIC } from '../data/classOptions';
 import {
   FULL_CASTER_SLOTS,
@@ -128,6 +129,8 @@ export interface DerivedCharacter {
   itemNotes: string[];
   /** 物品給的攻擊擲骰加值（武器與法術攻擊都算） */
   itemAttackBonus: number;
+  /** 豁免檢定、抗性、傷害減免、狀態免疫等防禦數值 */
+  defence: DefenceInfo;
   warnings: string[];
 }
 
@@ -265,6 +268,10 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     if (half && FEAT_MAP[lv.featId!]?.saveProficiency && !savingThrows.includes(half)) {
       savingThrows.push(half);
     }
+  }
+  // 幽域追獵者 7 級「鋼鐵意志」：感知與智力豁免檢定擅長（遊戲 Boosts）
+  if (classLevels.some((c) => c.classId === 'ranger' && c.subclassId === 'gloom-stalker' && c.level >= 7)) {
+    for (const a of ['WIS', 'INT'] as AbilityKey[]) if (!savingThrows.includes(a)) savingThrows.push(a);
   }
 
   // ---- 魔能祈喚、超魔 ----
@@ -589,6 +596,19 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     pactSlots,
     itemNotes,
     itemAttackBonus,
+    defence: deriveDefence({
+      classLevels,
+      raceId: build.raceId,
+      subraceId: build.subraceId,
+      featIds,
+      invocations: classOptions.invocations,
+      mods,
+      abilities,
+      profBonus,
+      savingThrows,
+      equipment: build.equipment ?? {},
+      subclassChoices: build.subclassChoices ?? {},
+    }),
     warnings,
   };
 }
