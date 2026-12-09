@@ -15,7 +15,7 @@ import { encodeBuild } from '../store/share';
 import { useCompareStore, COMPARE_AC, MAX_COMPARE } from '../store/compare';
 import ComparePanel from './ComparePanel';
 import { TWINNABLE } from '../data/classOptions';
-import { ABILITY_ITEM_MAP } from '../data/abilityItems';
+import { ITEM_MAP } from '../data/items';
 
 const fmtMod = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
@@ -148,7 +148,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       dice: `${n}d8`, ability: 'finesse', damageType: '心靈', light: true,
     };
   }, [shadowBladeTop]);
-  const equippedItem = build.equipment?.weapon ? ABILITY_ITEM_MAP[build.equipment.weapon] : undefined;
+  const equippedItem = build.equipment?.weapon ? ITEM_MAP[build.equipment.weapon] : undefined;
   const equippedWeapon = useMemo((): WeaponDef | undefined => {
     const base = equippedItem?.weapon ? WEAPON_MAP[equippedItem.weapon.base] : undefined;
     return base && equippedItem ? { ...base, id: 'equipped', name: equippedItem.name } : undefined;

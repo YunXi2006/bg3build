@@ -9,7 +9,8 @@ import { FEAT_MAP, halfAsiAbility } from '../data/feats';
 import { SPELL_MAP } from '../data/spells';
 import { breathDice } from '../data/breathWeapons';
 import { DRACONIC_ANCESTRIES } from '../data/subclassSpells';
-import { ABILITY_ITEM_MAP, MIRROR_OF_LOSS } from '../data/abilityItems';
+import { MIRROR_OF_LOSS } from '../data/items';
+import { resolveGear, sumItems } from './gear';
 import { armourProficiencies, computeAc, type ArmourProf } from './armour';
 import {
   PACT_BOON_MAP,
@@ -175,12 +176,11 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   // ---- 裝備、靈藥、失落之鏡（遊戲：先加 Ability(+n, 上限)，再套 AbilityOverrideMinimum）----
   const itemNotes: string[] = [];
   const eqp = build.equipment ?? {};
-  const items = [eqp.weapon, eqp.hands, eqp.head, eqp.neck, eqp.elixir]
-    .map((id) => (id ? ABILITY_ITEM_MAP[id] : undefined))
-    .filter((i): i is NonNullable<typeof i> => !!i);
+  const gear = resolveGear(eqp);
+  const items = gear.items;
   const adds: { ability: AbilityKey; add: number; max?: number; source: string }[] = [
     ...items.flatMap((i) =>
-      i.effects.filter((e) => e.add !== undefined).map((e) => ({ ability: e.ability, add: e.add!, max: e.max, source: i.name }))),
+      (i.effects ?? []).filter((e) => e.add !== undefined).map((e) => ({ ability: e.ability, add: e.add!, max: e.max, source: i.name }))),
     ...(eqp.mirror ? [{ ability: eqp.mirror, add: MIRROR_OF_LOSS.add, max: MIRROR_OF_LOSS.max, source: MIRROR_OF_LOSS.name }] : []),
   ];
   for (const a of adds) {
@@ -195,7 +195,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     );
   }
   for (const i of items) {
-    for (const e of i.effects) {
+    for (const e of i.effects ?? []) {
       if (e.set === undefined) continue;
       const before = abilities[e.ability];
       abilities[e.ability] = Math.max(before, e.set);
@@ -205,9 +205,11 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
           : `${i.name}：${ABILITY_NAMES[e.ability]}已是 ${before}，沒有效果`,
       );
     }
-    if (i.note) itemNotes.push(`${i.name}：${i.note}`);
   }
-  const itemAttackBonus = items.reduce((n, i) => n + (i.attackBonus ?? 0), 0);
+  const itemAttackBonus = sumItems(items, (i) => i.attackBonus);
+  // 法術攻擊另有只加法術的加值（魔網兜帽…），法術豁免 DC 加值
+  const itemSpellAttack = itemAttackBonus + sumItems(items, (i) => i.spellAttack);
+  const itemSpellDc = sumItems(items, (i) => i.spellDc);
 
   const mods = Object.fromEntries(
     (Object.keys(abilities) as AbilityKey[]).map((k) => [k, mod(abilities[k])]),
@@ -401,8 +403,8 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     listClassId: c.listClassId,
     className: c.className,
     ability: c.ability,
-    dc: 8 + profBonus + mods[c.ability],
-    attackBonus: profBonus + mods[c.ability] + itemAttackBonus,
+    dc: 8 + profBonus + mods[c.ability] + itemSpellDc,
+    attackBonus: profBonus + mods[c.ability] + itemSpellAttack,
   }));
 
   // ---- 子職業賦予的法術 ----
@@ -503,8 +505,8 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   // ---- 每個可施放法術的 DC／攻擊加值 ----
   const spellStats: DerivedCharacter['spellStats'] = {};
   const statFor = (ability: AbilityKey) => ({
-    dc: 8 + profBonus + mods[ability],
-    attackBonus: profBonus + mods[ability] + itemAttackBonus,
+    dc: 8 + profBonus + mods[ability] + itemSpellDc,
+    attackBonus: profBonus + mods[ability] + itemSpellAttack,
   });
   // 職業來源優先（可用法術位升環），種族來源最後補上
   for (const g of classGrants.groups) {
@@ -542,7 +544,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   }
   // 清流鞭的豁免檢定 DC 以力量或敏捷較高者計算，而非感知
   if (spellStats['water-whip']) {
-    spellStats['water-whip'].dc = 8 + profBonus + Math.max(mods.STR, mods.DEX);
+    spellStats['water-whip'].dc = 8 + profBonus + Math.max(mods.STR, mods.DEX) + itemSpellDc;
   }
   // 風暴術士 6 級「風暴之心」：施放閃電／雷鳴法術後，6 公尺內敵人受（術士等級 ÷ 2）傷害
   const storm = classLevels.find((c) => c.classId === 'sorcerer' && c.subclassId === 'storm');
@@ -573,7 +575,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     armourProfs: [...armourProfs],
     speed,
     // 警覺：先攻 +5
-    initiative: mods.DEX + (featIds.includes('alert') ? 5 : 0),
+    initiative: mods.DEX + (featIds.includes('alert') ? 5 : 0) + sumItems(items, (i) => i.initiative),
     savingThrows,
     skills: skillResult.skills,
     skillChoices: skillResult.choices,
@@ -608,6 +610,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
       savingThrows,
       equipment: build.equipment ?? {},
       subclassChoices: build.subclassChoices ?? {},
+      castingMod: spellcasting.length ? Math.max(...spellcasting.map((s) => mods[s.ability])) : undefined,
     }),
     warnings,
   };

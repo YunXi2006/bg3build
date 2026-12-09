@@ -38,11 +38,20 @@ export interface Equipment {
   defence?: boolean;
   /** 魔法護甲（法術）：未著甲時 AC = 13 + 敏捷 */
   mageArmour?: boolean;
-  /** 影響屬性值的手套／頭飾／護身符／靈藥（data/abilityItems 的 id） */
+  /** 具名護甲（data/items 的 id）；有選時取代 armourId／armourBonus */
+  body?: string;
+  /** 具名盾牌；有選時取代 shield／shieldBonus */
+  offhand?: string;
+  /** 其他欄位的物品（data/items 的 id）；weapon = 主手 */
   weapon?: string;
-  hands?: string;
+  ranged?: string;
   head?: string;
+  cloak?: string;
+  hands?: string;
+  feet?: string;
   neck?: string;
+  ring1?: string;
+  ring2?: string;
   elixir?: string;
   /** 失落之鏡 +2 的屬性 */
   mirror?: AbilityKey;

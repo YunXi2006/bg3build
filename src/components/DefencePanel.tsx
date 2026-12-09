@@ -47,7 +47,10 @@ export default function DefencePanel({ ch }: { ch: DerivedCharacter }) {
             s.breakdown,
             ...s.advantage.map((a) => `優勢：${a}`),
             ...s.condAdvantage.map((a) => `優勢（${COND_NAMES[a.cond]}）：${a.source}`),
+            ...s.disadvantage.map((a) => `劣勢：${a}`),
           ].join('\n');
+          const adv = s.advantage.length > 0;
+          const dis = s.disadvantage.length > 0;
           return (
             <div key={s.ability} title={title} className="cursor-help rounded bg-zinc-800/80 py-1">
               <div className="text-[10px] text-zinc-500">
@@ -56,8 +59,10 @@ export default function DefencePanel({ ch }: { ch: DerivedCharacter }) {
               </div>
               <div className={`text-sm font-semibold ${s.proficient ? 'text-emerald-300' : 'text-zinc-200'}`}>
                 {fmt(s.bonus)}
-                {s.advantage.length > 0 && <span className="ml-1 text-[10px] font-normal text-sky-300">優</span>}
-                {s.advantage.length === 0 && s.condAdvantage.length > 0 && (
+                {s.die > 0 && <span className="text-[10px] font-normal text-zinc-400">+1d{s.die}</span>}
+                {adv && !dis && <span className="ml-1 text-[10px] font-normal text-sky-300">優</span>}
+                {dis && !adv && <span className="ml-1 text-[10px] font-normal text-rose-300">劣</span>}
+                {!adv && !dis && s.condAdvantage.length > 0 && (
                   <span className="ml-1 text-[10px] font-normal text-sky-300/50">優*</span>
                 )}
               </div>

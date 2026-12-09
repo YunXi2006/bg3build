@@ -1,7 +1,7 @@
 // 防禦數值：豁免檢定、抗性、傷害減免、狀態免疫、臨時生命值與倒地保護。
 // 效果與數值取自遊戲 Passive／Status 資料（Progressions 的 PassivesAdded 與 Boosts），名稱用官方繁中。
 import type { AbilityKey } from '../types';
-import { ARMOUR_MAP } from '../data/armour';
+import { resolveGear } from './gear';
 import { DRACONIC_ANCESTRIES } from '../data/subclassSpells';
 import type { Equipment } from '../store/build';
 
@@ -12,13 +12,15 @@ export type DamageType = (typeof DAMAGE_TYPES)[number];
 export const PHYSICAL: DamageType[] = ['揮砍', '穿刺', '鈍擊'];
 
 /** 生效條件：沒有 = 常駐 */
-export type DefenceCond = 'rage' | 'reaction' | 'choice' | 'aura' | 'resource';
+export type DefenceCond = 'rage' | 'reaction' | 'choice' | 'aura' | 'resource' | 'spell' | 'concentration';
 export const COND_NAMES: Record<DefenceCond, string> = {
   rage: '狂暴時',
   reaction: '消耗反應',
   choice: '需選擇',
   aura: '開啟靈光時',
   resource: '消耗資源',
+  spell: '對抗法術時',
+  concentration: '保持專注時',
 };
 
 export interface SaveInfo {
@@ -29,8 +31,14 @@ export interface SaveInfo {
   breakdown: string;
   /** 這項豁免常駐優勢的來源 */
   advantage: string[];
-  /** 有條件的優勢（狂暴時等） */
+  /** 有條件的優勢（狂暴時、對抗法術時等） */
   condAdvantage: { source: string; cond: DefenceCond }[];
+  /** 這項豁免常駐劣勢的來源（風險戒指等） */
+  disadvantage: string[];
+  /** 對抗法術時另加的加值（黯獄頭盔等） */
+  spellBonus: number;
+  /** 另加 1dN（堅毅之甲 1d4），0 = 沒有 */
+  die: number;
 }
 
 export interface ResistanceEntry {
@@ -73,6 +81,18 @@ export interface DefenceInfo {
     wardingFlare: boolean;
     /** 盾牌大師格擋（需持盾） */
     shieldBlock: boolean;
+    /** 物品的全傷害固定減免（魔法板甲、黯獄護甲…） */
+    itemReduction: number;
+    /** 武器攻擊的物理傷害抗性（劍刃防護） */
+    weaponResist: boolean;
+    /** 不會被致命一擊 */
+    critImmune: boolean;
+    /** 對你的法術攻擊具劣勢 */
+    spellAttackDis: boolean;
+    /** 移位斗篷 */
+    displacement: boolean;
+    /** 極效防禦長袍：保持專注時豁免加上的施法關鍵屬性調整值（undefined = 沒裝備） */
+    arcanicDefence?: number;
   };
 }
 
@@ -88,6 +108,8 @@ export interface DefenceInput {
   savingThrows: AbilityKey[];
   equipment: Equipment;
   subclassChoices: Record<string, string[]>;
+  /** 施法關鍵屬性調整值（多個施法職業取最高） */
+  castingMod?: number;
 }
 
 const ORDER: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
@@ -109,8 +131,9 @@ export function deriveDefence(input: DefenceInput): DefenceInfo {
   const sub = (id: string, subId: string, min = 1) =>
     classLevels.some((c) => c.classId === id && c.subclassId === subId && c.level >= min);
   const feat = (id: string) => featIds.includes(id);
-  const shield = !!eq.shield;
-  const armour = eq.armourId ? ARMOUR_MAP[eq.armourId] : undefined;
+  const gear = resolveGear(eq);
+  const shield = gear.shieldAc > 0;
+  const armour = gear.armour;
 
   const resistances: ResistanceEntry[] = [];
   const traits: DefenceTrait[] = [];
@@ -299,6 +322,31 @@ export function deriveDefence(input: DefenceInput): DefenceInfo {
   }
   if (feat('lucky')) traits.push({ kind: 'save', name: '幸運', text: '消耗幸運點使豁免檢定具優勢（每長休 3 點）。', cond: 'resource' });
 
+  // ---- 裝備 ----
+  const saveDis: Partial<Record<AbilityKey, string[]>> = {};
+  for (const i of gear.items) {
+    if (i.resist) resistances.push({ types: i.resist, source: i.name });
+    if (i.weaponResist) resistances.push({ types: PHYSICAL, source: i.name, note: '只限武器攻擊' });
+    if (i.saveAdv) addAdv(i.saveAdv, i.name);
+    if (i.spellSaveAdv) addCondAdv(ORDER, i.name, 'spell');
+    i.saveDis?.forEach((a) => (saveDis[a] ??= []).push(i.name));
+    if (i.reduction) traits.push({ kind: 'reduce', name: i.name, text: `受到的所有傷害減少 ${i.reduction}。` });
+    if (i.critImmune) traits.push({ kind: 'reduce', name: i.name, text: '不會被致命一擊（命中改為一般傷害）。' });
+    if (i.spellAttackDis) traits.push({ kind: 'reduce', name: i.name, text: '對你進行的法術攻擊擲骰具劣勢。' });
+    if (i.spellSaves) traits.push({ kind: 'save', name: i.name, text: `對抗法術的豁免檢定 +${i.spellSaves}。` });
+    if (i.immune) traits.push({ kind: 'status', name: i.name, text: `不會陷入${i.immune.join('、')}。` });
+    if (i.trait) traits.push({ kind: i.trait.kind, name: i.name, text: i.trait.text, cond: i.trait.cond });
+  }
+  const itemSave = (a: AbilityKey) =>
+    gear.items
+      .map((i) => ({
+        name: i.name,
+        n: (i.saves ?? 0) + (i.saveBonus?.[a] ?? 0) + (gear.unarmouredOk ? i.unarmoured?.saves ?? 0 : 0),
+      }))
+      .filter((x) => x.n !== 0);
+  const spellSaveBonus = gear.items.reduce((n, i) => n + (i.spellSaves ?? 0), 0);
+  const saveDie = gear.items.reduce((n, i) => Math.max(n, i.saveDie ?? 0), 0);
+
   // ---- 豁免檢定 ----
   const profs = new Set(input.savingThrows);
   const saves: SaveInfo[] = ORDER.map((a) => {
@@ -317,7 +365,17 @@ export function deriveDefence(input: DefenceInput): DefenceInfo {
       bonus += 2;
       parts.push('盾牌大師 +2');
     }
-    return { ability: a, bonus, proficient, breakdown: parts.join('、'), advantage: adv[a] ?? [], condAdvantage: condAdv[a] ?? [] };
+    for (const x of itemSave(a)) {
+      bonus += x.n;
+      parts.push(`${x.name} ${sign(x.n)}`);
+    }
+    if (saveDie) parts.push(`+1d${saveDie}`);
+    if (spellSaveBonus) parts.push(`對抗法術再 +${spellSaveBonus}`);
+    return {
+      ability: a, bonus, proficient, breakdown: parts.join('、'),
+      advantage: adv[a] ?? [], condAdvantage: condAdv[a] ?? [], disadvantage: saveDis[a] ?? [],
+      spellBonus: spellSaveBonus, die: saveDie,
+    };
   });
 
   const resistMap: DefenceInfo['resistMap'] = {};
@@ -340,6 +398,12 @@ export function deriveDefence(input: DefenceInput): DefenceInfo {
     defensiveDuellist: feat('defensive-duellist'),
     wardingFlare: sub('cleric', 'light', 1),
     shieldBlock: feat('shield-master') && shield,
+    itemReduction: gear.items.reduce((n, i) => n + (i.reduction ?? 0), 0),
+    weaponResist: gear.items.some((i) => i.weaponResist),
+    critImmune: gear.items.some((i) => i.critImmune),
+    spellAttackDis: gear.items.some((i) => i.spellAttackDis),
+    displacement: gear.items.some((i) => i.id === 'cloak-of-displacement'),
+    arcanicDefence: gear.items.some((i) => i.id === 'robe-of-supreme-defences') ? input.castingMod ?? 0 : undefined,
   };
 
   return { saves, resistances, traits, resistMap, combat };

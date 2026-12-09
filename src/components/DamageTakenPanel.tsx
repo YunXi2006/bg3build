@@ -63,6 +63,9 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
   const [extraAc, setExtraAc] = useState(0);
   const [condOn, setCondOn] = useState<Record<string, boolean>>({});
   const [tempHp, setTempHp] = useState(0);
+  // 裝備的條件效果
+  const [displace, setDisplace] = useState(true);
+  const [arcanic, setArcanic] = useState(false);
 
   // 可以開關的條件抗性（狂暴另外處理）
   const condResists = useMemo(
@@ -100,13 +103,20 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
         else add(r.types);
       });
     }
+    const arcanicOn = !bare && arcanic && c.arcanicDefence !== undefined;
     const ac =
-      ch.ac + (bare ? 0 : (haste ? 2 : 0) + (faith ? 2 : 0) + (bladesong && c.bladesongAc ? c.bladesongAc : 0) + extraAc);
-    const saveBonus = Object.fromEntries(d.saves.map((s) => [s.ability, s.bonus])) as Record<AbilityKey, number>;
+      ch.ac +
+      (bare ? 0 : (haste ? 2 : 0) + (faith ? 2 : 0) + (bladesong && c.bladesongAc ? c.bladesongAc : 0) + extraAc) +
+      (arcanicOn ? 1 : 0);
+    // 豁免型法術一律視為「對抗法術」：加上黯獄頭盔等的法術豁免加值
+    const saveBonus = Object.fromEntries(
+      d.saves.map((s) => [s.ability, s.bonus + s.spellBonus + (arcanicOn ? c.arcanicDefence! : 0)]),
+    ) as Record<AbilityKey, number>;
     const saveAdv = Object.fromEntries(
       d.saves.map((s) => [
         s.ability,
         s.advantage.length > 0 ||
+          s.condAdvantage.some((a) => a.cond === 'spell') ||
           (!bare && rage && s.condAdvantage.some((a) => a.cond === 'rage')) ||
           (!bare && dodge && s.ability === 'DEX'),
       ]),
@@ -117,7 +127,13 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
       saveAdv,
       resist,
       spellResist,
+      saveDis: Object.fromEntries(d.saves.map((s) => [s.ability, s.disadvantage.length > 0])) as Record<AbilityKey, boolean>,
+      saveDie: d.saves[0]?.die ?? 0,
       flatReduction: c.flatReduction,
+      allReduction: c.itemReduction,
+      weaponResist: c.weaponResist,
+      critImmune: c.critImmune,
+      displacement: !bare && displace && c.displacement,
       evasion: c.evasion,
       reaction: bare ? 'none' : effReaction,
       deflectAvg: c.deflectAvg ?? 0,
@@ -127,7 +143,8 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
 
   const imposeDis = dodge || blur;
   const advFor = (bare: boolean): AdvState => {
-    const dis = !bare && imposeDis;
+    // 維康妮亞的行走堡壘：對你的法術攻擊具劣勢（常駐）
+    const dis = (!bare && imposeDis) || (source === 'spell' && c.spellAttackDis);
     if (!dis) return enemyAdv;
     return enemyAdv === 'adv' ? 'normal' : 'dis';
   };
@@ -279,6 +296,14 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
           <Toggle checked={faith} onChange={setFaith} label="虔誠護盾（AC +2）" />
           <Toggle checked={blur} onChange={setBlur} label="朦朧術（攻擊具劣勢）" />
           <Toggle checked={dodge} onChange={setDodge} label="閃避（攻擊劣勢、敏捷豁免優勢）" />
+          {c.displacement && <Toggle checked={displace} onChange={setDisplace} label="移位斗篷（攻擊劣勢直到你受傷）" />}
+          {c.arcanicDefence !== undefined && (
+            <Toggle
+              checked={arcanic}
+              onChange={setArcanic}
+              label={`極效防禦長袍：保持專注（AC +1、豁免 ${c.arcanicDefence >= 0 ? '+' : ''}${c.arcanicDefence}）`}
+            />
+          )}
           {condResists.map((r, i) => (
             <Toggle
               key={i}
@@ -367,7 +392,7 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
       )}
 
       <p className="mt-2 text-[11px] leading-4 text-zinc-600">
-        簡化模型：以平均傷害計算；反應每回合一次；護盾術在會被命中、但 AC +5 就能擋下時才施放。未計入裝備特效。
+        簡化模型：以平均傷害計算；反應每回合一次；護盾術在會被命中、但 AC +5 就能擋下時才施放。已計入裝備的 AC、豁免、抗性、減傷與免疫致命一擊；豁免型法術一律視為對抗法術。
       </p>
     </div>
   );

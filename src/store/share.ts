@@ -2,7 +2,7 @@
 
 import type { AbilityKey } from '../types';
 import type { BuildState, Equipment, LevelChoice, SpellPick } from './build';
-import { ABILITY_ITEM_MAP, type ItemSlot } from '../data/abilityItems';
+import { ITEM_MAP, type ItemSlot } from '../data/items';
 
 const ABILITY_ORDER: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
@@ -116,7 +116,7 @@ function decodeChoices(sc: unknown): Record<string, string[]> {
 }
 
 const item = (v: unknown, slot: ItemSlot) =>
-  typeof v === 'string' && ABILITY_ITEM_MAP[v]?.slot === slot ? v : undefined;
+  typeof v === 'string' && ITEM_MAP[v]?.slot === slot ? v : undefined;
 
 function decodeEquipment(eq: unknown): Equipment {
   if (!eq || typeof eq !== 'object') return {};
@@ -130,10 +130,17 @@ function decodeEquipment(eq: unknown): Equipment {
     shieldBonus: num(e.shieldBonus, 2),
     defence: e.defence === true,
     mageArmour: e.mageArmour === true,
+    body: item(e.body, 'body'),
+    offhand: item(e.offhand, 'offhand'),
     weapon: item(e.weapon, 'weapon'),
-    hands: item(e.hands, 'hands'),
+    ranged: item(e.ranged, 'ranged'),
     head: item(e.head, 'head'),
+    cloak: item(e.cloak, 'cloak'),
+    hands: item(e.hands, 'hands'),
+    feet: item(e.feet, 'feet'),
     neck: item(e.neck, 'neck'),
+    ring1: item(e.ring1, 'ring'),
+    ring2: item(e.ring2, 'ring'),
     elixir: item(e.elixir, 'elixir'),
     mirror: ABILITY_ORDER.includes(e.mirror as AbilityKey) ? (e.mirror as AbilityKey) : undefined,
   };

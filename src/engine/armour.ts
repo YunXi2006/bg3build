@@ -9,7 +9,8 @@
 //   遊俠宿敵「遊俠騎士」→ 重甲
 
 import { CLASS_MAP } from '../data/classes';
-import { ARMOUR_MAP, SHIELD_AC, type ArmourType } from '../data/armour';
+import type { ArmourType } from '../data/armour';
+import { resolveGear } from './gear';
 import type { AbilityKey } from '../types';
 import type { Equipment } from '../store/build';
 
@@ -103,22 +104,26 @@ export interface AcResult {
 
 export function computeAc(input: AcInput): AcResult {
   const { mods, equipment: eq, profs } = input;
-  const armour = eq.armourId ? ARMOUR_MAP[eq.armourId] : undefined;
-  const shield = !!eq.shield;
-  const shieldAc = shield ? SHIELD_AC + (eq.shieldBonus ?? 0) : 0;
+  const gear = resolveGear(eq);
+  const armour = gear.armour;
+  const shieldAc = gear.shieldAc;
+  const shield = shieldAc > 0;
   const warnings: string[] = [];
 
   let ac: number;
   let note: string;
   if (armour) {
-    const cap = armour.type === 'light' ? Infinity : armour.type === 'medium' ? (input.mediumArmourMaster ? 3 : 2) : 0;
+    const cap =
+      armour.type === 'light' || armour.fullDex
+        ? Infinity
+        : armour.type === 'medium' ? (input.mediumArmourMaster ? 3 : 2) : 0;
     const dex = Math.min(mods.DEX, cap);
-    ac = armour.ac + dex + (eq.armourBonus ?? 0);
-    note = `${armour.name} ${armour.ac}${eq.armourBonus ? ` +${eq.armourBonus}` : ''}`;
+    ac = armour.ac + dex + armour.bonus;
+    note = `${armour.name} ${armour.ac}${armour.bonus ? ` +${armour.bonus}` : ''}`;
     if (armour.type !== 'heavy') {
       note += ` + 敏捷${cap !== Infinity && mods.DEX > cap ? `（上限 +${cap}）` : ''}`;
     }
-    if (!profs.has(armour.type)) {
+    if (!armour.anyone && !profs.has(armour.type)) {
       warnings.push(`未擅長${armour.type === 'light' ? '輕甲' : armour.type === 'medium' ? '中甲' : '重甲'}：攻擊擲骰、力量與敏捷檢定具劣勢，且無法施法。`);
     }
     if (input.hasFightingStyle && eq.defence) {
@@ -139,8 +144,16 @@ export function computeAc(input: AcInput): AcResult {
   }
   if (shield) {
     ac += shieldAc;
-    note += ` + 盾牌 ${shieldAc}`;
+    note += ` + ${gear.shieldName} ${shieldAc}`;
     if (!profs.has('shield')) warnings.push('未擅長盾牌：攻擊擲骰、力量與敏捷檢定具劣勢，且無法施法。');
+  }
+  // 物品的 AC 加值（守護戒指、魔網長袍、防禦護腕…）
+  for (const i of gear.items) {
+    const n = (i.ac ?? 0) + (gear.unarmouredOk ? i.unarmoured?.ac ?? 0 : 0);
+    if (n) {
+      ac += n;
+      note += ` + ${i.name} ${n}`;
+    }
   }
   return { ac, note, warnings };
 }

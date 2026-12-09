@@ -10,13 +10,9 @@ import { CLASSES, CLASS_MAP } from '../data/classes';
 import { SKILL_MAP } from '../data/skills';
 import { FEATS, FEAT_MAP } from '../data/feats';
 import { ARMOURS, ARMOUR_MAP, ARMOUR_TYPE_NAME } from '../data/armour';
-import {
-  ABILITY_ITEMS,
-  ABILITY_ITEM_MAP,
-  MIRROR_OF_LOSS,
-  SLOT_NAME,
-  itemEffectText,
-} from '../data/abilityItems';
+import { ITEMS, ITEM_MAP, MIRROR_OF_LOSS, itemEffectText, type ItemSlot } from '../data/items';
+import { WEAPON_MAP } from '../data/weapons';
+import { resolveGear, type ItemField } from '../engine/gear';
 import { ABILITY_NAMES, type AbilityKey } from '../types';
 import CharacterPanel from '../components/CharacterPanel';
 import DprPanel from '../components/DprPanel';
@@ -327,9 +323,46 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
   if (levels.length === 0) return null;
   const eq = equipment ?? {};
   const profs = new Set(ch.armourProfs);
-  const armour = eq.armourId ? ARMOUR_MAP[eq.armourId] : undefined;
+  const gear = resolveGear(eq);
+  const genericArmour = !eq.body && eq.armourId ? ARMOUR_MAP[eq.armourId] : undefined;
   const hasStyle = ch.features.some((f) => f.name === '戰鬥風格');
   const sel = 'rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-200';
+  const bodyItems = ITEMS.filter((i) => i.slot === 'body');
+  const main = eq.weapon ? ITEM_MAP[eq.weapon] : undefined;
+  const mainBase = main?.weapon ? WEAPON_MAP[main.weapon.base] : undefined;
+
+  const bodyValue = eq.body ? `item:${eq.body}` : eq.armourId ?? '';
+  const setBody = (v: string) =>
+    v.startsWith('item:')
+      ? setEquipment({ body: v.slice(5), armourId: undefined })
+      : setEquipment({ body: undefined, armourId: v || undefined });
+  const offValue = eq.offhand ?? (eq.shield ? 'shield' : '');
+  const setOff = (v: string) =>
+    v === 'shield'
+      ? setEquipment({ shield: true, offhand: undefined })
+      : setEquipment({ shield: false, offhand: v || undefined });
+  const bodyItem = eq.body ? ITEM_MAP[eq.body] : undefined;
+  const offItem = eq.offhand ? ITEM_MAP[eq.offhand] : undefined;
+
+  const slots: { field: ItemField; slot: ItemSlot; label: string }[] = [
+    { field: 'weapon', slot: 'weapon', label: '主手' },
+    { field: 'ranged', slot: 'ranged', label: '遠程武器' },
+    { field: 'head', slot: 'head', label: '頭盔' },
+    { field: 'cloak', slot: 'cloak', label: '披風' },
+    { field: 'hands', slot: 'hands', label: '手套' },
+    { field: 'feet', slot: 'feet', label: '靴子' },
+    { field: 'neck', slot: 'neck', label: '護身符' },
+    { field: 'ring1', slot: 'ring', label: '戒指 1' },
+    { field: 'ring2', slot: 'ring', label: '戒指 2' },
+    { field: 'elixir', slot: 'elixir', label: '靈藥' },
+  ];
+  const warnings: string[] = [];
+  if (mainBase?.twoHanded && gear.shieldAc > 0) warnings.push(`${main!.name}是雙手武器，無法同時持盾。`);
+  // 遊戲判定未著甲才生效（沒有擅長組別的護甲如黯獄護甲、精靈鎖甲也算未著甲）
+  const unarmouredItems = gear.items.filter((i) => i.unarmoured);
+  if (unarmouredItems.length > 0 && !gear.unarmouredOk) {
+    warnings.push(`${unarmouredItems.map((i) => i.name).join('、')}只在不著甲、不持盾時生效。`);
+  }
 
   return (
     <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
@@ -345,11 +378,7 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
       <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
         <label className="flex items-center gap-2">
           護甲
-          <select
-            value={eq.armourId ?? ''}
-            onChange={(e) => setEquipment({ armourId: e.target.value || undefined })}
-            className={sel}
-          >
+          <select value={bodyValue} onChange={(e) => setBody(e.target.value)} className={sel}>
             <option value="">不著甲</option>
             {(['light', 'medium', 'heavy'] as const).map((t) => (
               <optgroup key={t} label={`${ARMOUR_TYPE_NAME[t]}${profs.has(t) ? '' : '（未擅長）'}`}>
@@ -359,11 +388,22 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
                     {t === 'light' ? ' + 敏捷' : t === 'medium' ? ' + 敏捷，上限 2' : ''}）
                   </option>
                 ))}
+                {bodyItems.filter((i) => i.armour?.type === t).map((i) => (
+                  <option key={i.id} value={`item:${i.id}`}>
+                    ★ {i.name}（AC {i.armour!.ac}
+                    {t === 'light' || i.armour!.fullDex ? ' + 敏捷' : t === 'medium' ? ' + 敏捷，上限 2' : ''}）
+                  </option>
+                ))}
               </optgroup>
             ))}
+            <optgroup label="衣物（不算著甲）">
+              {bodyItems.filter((i) => !i.armour).map((i) => (
+                <option key={i.id} value={`item:${i.id}`}>★ {i.name}</option>
+              ))}
+            </optgroup>
           </select>
         </label>
-        {armour && (
+        {genericArmour && (
           <select
             value={eq.armourBonus ?? 0}
             onChange={(e) => setEquipment({ armourBonus: Number(e.target.value) })}
@@ -372,16 +412,18 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
             {[0, 1, 2, 3].map((n) => <option key={n} value={n}>+{n} 護甲</option>)}
           </select>
         )}
-        <label className="flex cursor-pointer items-center gap-1.5">
-          <input
-            type="checkbox"
-            checked={!!eq.shield}
-            onChange={(e) => setEquipment({ shield: e.target.checked })}
-            className="accent-amber-500"
-          />
-          盾牌（+2）{!profs.has('shield') && <span className="text-red-400/80">未擅長</span>}
+        <label className="flex items-center gap-2">
+          副手
+          <select value={offValue} onChange={(e) => setOff(e.target.value)} className={sel}>
+            <option value="">無</option>
+            <option value="shield">盾牌（AC 2）</option>
+            {ITEMS.filter((i) => i.slot === 'offhand').map((i) => (
+              <option key={i.id} value={i.id}>★ {i.name}（AC {i.shieldAc}）</option>
+            ))}
+          </select>
+          {gear.shieldAc > 0 && !profs.has('shield') && <span className="text-red-400/80">未擅長</span>}
         </label>
-        {eq.shield && (
+        {eq.shield && !eq.offhand && (
           <select
             value={eq.shieldBonus ?? 0}
             onChange={(e) => setEquipment({ shieldBonus: Number(e.target.value) })}
@@ -390,7 +432,7 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
             {[0, 1, 2].map((n) => <option key={n} value={n}>+{n} 盾牌</option>)}
           </select>
         )}
-        {hasStyle && armour && (
+        {hasStyle && gear.armour && (
           <label className="flex cursor-pointer items-center gap-1.5">
             <input
               type="checkbox"
@@ -401,7 +443,7 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
             防禦戰鬥風格（+1）
           </label>
         )}
-        {!armour && (
+        {!gear.armour && (
           <label className="flex cursor-pointer items-center gap-1.5">
             <input
               type="checkbox"
@@ -413,46 +455,71 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
           </label>
         )}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-zinc-800/70 pt-3 text-sm text-zinc-400">
-        <span className="text-xs text-zinc-500">影響屬性的物品</span>
-        {(['weapon', 'hands', 'head', 'neck', 'elixir'] as const).map((slot) => (
+      {(bodyItem || offItem) && (
+        <div className="mt-1.5 space-y-0.5 text-xs text-zinc-500">
+          {[bodyItem, offItem].filter(Boolean).map((i) => (
+            <div key={i!.id}>
+              <span className="text-amber-300/80">{i!.name}</span>：{itemEffectText(i!)}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-3 grid grid-cols-1 gap-2 border-t border-zinc-800/70 pt-3 sm:grid-cols-2 xl:grid-cols-3">
+        {slots.map(({ field, slot, label }) => {
+          const cur = eq[field] ? ITEM_MAP[eq[field]!] : undefined;
+          const other = field === 'ring1' ? eq.ring2 : field === 'ring2' ? eq.ring1 : undefined;
+          return (
+            <div key={field} className="min-w-0">
+              <select
+                value={eq[field] ?? ''}
+                onChange={(e) => setEquipment({ [field]: e.target.value || undefined })}
+                className={`${sel} w-full`}
+              >
+                <option value="">{label}：無</option>
+                {ITEMS.filter((i) => i.slot === slot).map((i) => (
+                  <option key={i.id} value={i.id} disabled={i.id === other}>
+                    {label}：{i.name}
+                    {i.weapon ? `（${WEAPON_MAP[i.weapon.base]?.name ?? ''}${i.weapon.bonus ? ` +${i.weapon.bonus}` : ''}）` : ''}
+                  </option>
+                ))}
+              </select>
+              {cur && (
+                <div className="mt-0.5 line-clamp-3 text-[11px] leading-snug text-zinc-500" title={itemEffectText(cur)}>
+                  {itemEffectText(cur)}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div className="min-w-0">
           <select
-            key={slot}
-            value={eq[slot] ?? ''}
-            onChange={(e) => setEquipment({ [slot]: e.target.value || undefined })}
-            title={eq[slot] ? itemEffectText(ABILITY_ITEM_MAP[eq[slot]!], (a) => ABILITY_NAMES[a]) : undefined}
-            className={sel}
+            value={eq.mirror ?? ''}
+            onChange={(e) => setEquipment({ mirror: (e.target.value || undefined) as AbilityKey | undefined })}
+            className={`${sel} w-full`}
           >
-            <option value="">{SLOT_NAME[slot]}：無</option>
-            {ABILITY_ITEMS.filter((i) => i.slot === slot).map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.name}（{itemEffectText({ ...i, note: undefined }, (a) => ABILITY_NAMES[a])}）
+            <option value="">{MIRROR_OF_LOSS.name}：未使用</option>
+            {(Object.keys(ABILITY_NAMES) as AbilityKey[]).map((a) => (
+              <option key={a} value={a}>
+                {MIRROR_OF_LOSS.name}：{ABILITY_NAMES[a]} +{MIRROR_OF_LOSS.add}（上限 {MIRROR_OF_LOSS.max}）
               </option>
             ))}
           </select>
-        ))}
-        <select
-          value={eq.mirror ?? ''}
-          onChange={(e) => setEquipment({ mirror: (e.target.value || undefined) as AbilityKey | undefined })}
-          className={sel}
-        >
-          <option value="">{MIRROR_OF_LOSS.name}：未使用</option>
-          {(Object.keys(ABILITY_NAMES) as AbilityKey[]).map((a) => (
-            <option key={a} value={a}>
-              {MIRROR_OF_LOSS.name}：{ABILITY_NAMES[a]} +{MIRROR_OF_LOSS.add}（上限 {MIRROR_OF_LOSS.max}）
-            </option>
-          ))}
-        </select>
+        </div>
       </div>
       {ch.itemNotes.length > 0 && (
         <p className="mt-1.5 text-xs text-zinc-500">{ch.itemNotes.join('；')}</p>
       )}
+      {warnings.map((w) => (
+        <p key={w} className="mt-1 text-xs text-red-400/80">{w}</p>
+      ))}
       <p className="mt-2 text-sm text-zinc-300">
         AC <b className="text-amber-300">{ch.ac}</b>
         <span className="ml-2 text-xs text-zinc-500">{ch.acNote}</span>
-        {armour?.stealthDis && !(armour.type === 'medium' && ch.features.some((f) => f.name === '專長：中甲大師')) && (
-          <span className="ml-2 text-xs text-zinc-500">・隱匿檢定劣勢</span>
-        )}
+        {gear.armour?.stealthDis &&
+          !(gear.armour.type === 'medium' && ch.features.some((f) => f.name === '專長：中甲大師')) && (
+            <span className="ml-2 text-xs text-zinc-500">・隱匿檢定劣勢</span>
+          )}
       </p>
     </section>
   );
