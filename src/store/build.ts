@@ -18,6 +18,8 @@ export interface LevelChoice {
   featAbility?: AbilityKey;
   /** 元素導師選擇的元素（強酸、寒冷、火焰、閃電、雷鳴） */
   featElement?: string;
+  /** 武器大師選擇的四種武器（weapons 的 id） */
+  featWeapons?: string[];
 }
 
 export interface SpellPick {

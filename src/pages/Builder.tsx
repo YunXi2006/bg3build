@@ -11,7 +11,7 @@ import { SKILL_MAP } from '../data/skills';
 import { FEATS, FEAT_MAP } from '../data/feats';
 import { ARMOURS, ARMOUR_MAP, ARMOUR_TYPE_NAME } from '../data/armour';
 import { ITEMS, ITEM_MAP, MIRROR_OF_LOSS, RARITY_GROUPS, itemEffectText, type ItemDef, type ItemSlot } from '../data/items';
-import { WEAPON_MAP } from '../data/weapons';
+import { WEAPONS, WEAPON_MAP } from '../data/weapons';
 import { resolveGear, type ItemField } from '../engine/gear';
 import { ABILITY_NAMES, type AbilityKey } from '../types';
 import CharacterPanel from '../components/CharacterPanel';
@@ -370,6 +370,13 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
   ];
   const warnings: string[] = [];
   if (mainBase?.twoHanded && gear.shieldAc > 0) warnings.push(`${main!.name}是雙手武器，無法同時持盾。`);
+  // 未擅長的武器：命中不加擅長加值、不能用武器動作
+  const weaponProfs = new Set(ch.weaponProfs);
+  for (const f of ['weapon', 'ranged'] as const) {
+    const it = eq[f] ? ITEM_MAP[eq[f]!] : undefined;
+    const b = it?.weapon ? WEAPON_MAP[it.weapon.base] : undefined;
+    if (it && b && !weaponProfs.has(b.id)) warnings.push(`未擅長${b.name}（${it.name}）：攻擊擲骰不加擅長加值，也不能用武器動作。`);
+  }
   // 遊戲判定未著甲才生效（沒有擅長組別的護甲如黯獄護甲、精靈鎖甲也算未著甲）
   const unarmouredItems = gear.items.filter((i) => i.unarmoured);
   if (unarmouredItems.length > 0 && !gear.unarmouredOk) {
@@ -704,7 +711,7 @@ function LevelRow({ index, choice }: { index: number; choice: LevelChoice }) {
           <select
             value={choice.featId ?? ''}
             onChange={(e) =>
-              updateLevel(index, { featId: e.target.value || undefined, asi: undefined, featAbility: undefined, featElement: undefined })
+              updateLevel(index, { featId: e.target.value || undefined, asi: undefined, featAbility: undefined, featElement: undefined, featWeapons: undefined })
             }
             className={`max-w-56 rounded-md border px-2 py-1 text-sm ${choice.featId ? 'border-zinc-700 bg-zinc-900 text-zinc-200' : 'border-amber-500/50 bg-amber-500/10 text-amber-200'}`}
             title={choice.featId ? FEAT_MAP[choice.featId]?.desc : '選擇專長'}
@@ -717,6 +724,31 @@ function LevelRow({ index, choice }: { index: number; choice: LevelChoice }) {
           {choice.featId === 'ability-improvement' && (
             <AsiPicker index={index} choice={choice} />
           )}
+          {choice.featId === 'weapon-master' &&
+            [0, 1, 2, 3].map((k) => {
+              const cur = choice.featWeapons ?? [];
+              return (
+                <select
+                  key={k}
+                  value={cur[k] ?? ''}
+                  onChange={(e) => {
+                    const next = [...cur];
+                    next[k] = e.target.value;
+                    updateLevel(index, { featWeapons: next.filter(Boolean) });
+                  }}
+                  className={`rounded-md border px-2 py-1 text-sm ${
+                    cur[k]
+                      ? 'border-zinc-700 bg-zinc-900 text-zinc-200'
+                      : 'border-amber-500/50 bg-amber-500/10 text-amber-200'
+                  }`}
+                >
+                  <option value="">武器 {k + 1}…</option>
+                  {WEAPONS.filter((w) => w.id !== 'unarmed' && (w.id === cur[k] || !cur.includes(w.id))).map((w) => (
+                    <option key={w.id} value={w.id}>{w.name}</option>
+                  ))}
+                </select>
+              );
+            })}
           {choice.featId === 'elemental-adept' && (
             <select
               value={choice.featElement ?? ''}

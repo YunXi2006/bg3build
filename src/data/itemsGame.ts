@@ -109,7 +109,7 @@ export const GAME_ITEMS: ItemDef[] = [
   {"id": "snow-dusted-monastery-gloves", "name": "雪塵修道院手套", "nameEn": "Snow-Dusted Monastery Gloves", "slot": "hands", "rarity": "rare", "damage": [{"dice": "1d4", "type": "寒冷", "cond": "徒手攻擊"}], "note": "可施放冰刃術"},
   {"id": "spellseeking-gloves", "name": "法術搜尋手套", "nameEn": "Spellseeking Gloves", "slot": "hands", "rarity": "rare", "note": "搜尋法術：進行法術攻擊擲骰時，你可以花費術法點獲得優勢。每個法術位環數消耗1個術法點。戲法消耗1個術法點"},
   {"id": "stalker-gloves", "name": "追獵手套", "nameEn": "Stalker Gloves", "slot": "hands", "rarity": "rare", "initiative": 1, "note": "陰招：你的偷襲額外造成1d4 力場傷害"},
-  {"id": "swordmaster-gloves", "name": "劍聖手套", "nameEn": "Swordmaster Gloves", "slot": "hands", "rarity": "rare", "note": "刀劍精通：你在使用短劍、長劍和巨劍時獲得擅長，同時近戰攻擊擲骰獲得 +1 加值"},
+  {"id": "swordmaster-gloves", "name": "劍聖手套", "nameEn": "Swordmaster Gloves", "slot": "hands", "rarity": "rare", "weaponProfs": ["shortsword", "longsword", "greatsword"], "note": "刀劍精通：你在使用短劍、長劍和巨劍時獲得擅長，同時近戰攻擊擲骰獲得 +1 加值"},
   {"id": "the-fork-lightning-fingers", "name": "叉狀閃電手指", "nameEn": "The Fork-Lightning Fingers", "slot": "hands", "rarity": "rare", "damage": [{"dice": "1d4", "type": "閃電", "cond": "徒手攻擊"}], "note": "可施放閃電束"},
   {"id": "the-sparkle-hands", "name": "火花之手", "nameEn": "The Sparkle Hands", "slot": "hands", "rarity": "rare", "saveBonus": {"STR": 1}, "note": "導電攻擊：發動一次徒手攻擊命中目標時，裝備者獲得2閃電充能；高效導體：充滿閃電充能時，針對金屬構裝生物以及穿戴金屬護甲的敵人發起的攻擊將會獲得優勢"},
   {"id": "thunderpalm-strikers", "name": "雷掌前鋒", "nameEn": "Thunderpalm Strikers", "slot": "hands", "rarity": "rare", "damage": [{"dice": "1d4", "type": "雷鳴", "cond": "徒手攻擊"}], "note": "可施放雷鳴波"},

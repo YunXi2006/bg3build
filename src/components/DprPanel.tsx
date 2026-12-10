@@ -18,6 +18,7 @@ import { resolveGear } from '../engine/gear';
 import { gearAttackEffects, gearSpellEffects } from '../engine/gearDamage';
 import { wildShapeInfo, availableForms, formStats, formAttack, type FormStats, type FormAttack } from '../engine/wildShape';
 import { WILD_SHAPE_SPECIALS, type WildShapeForm } from '../data/wildShapes';
+import { WEAPON_ACTIONS_BY_BASE, WEAPON_ACTION_MAP, type WeaponActionDef } from '../data/weaponActions';
 
 const fmtMod = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
@@ -76,6 +77,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [reaction, setReaction] = useState(false);
   const [riposte, setRiposte] = useState(false);
   const [useWarMagic, setUseWarMagic] = useState(false);
+  // 武器動作：取代攻擊動作的那一個、劈砍目標數、備戰、準備
+  const [actionId, setActionId] = useState('');
+  const [cleaveTargets, setCleaveTargets] = useState(2);
+  const [braceOn, setBraceOn] = useState(false);
+  const [prepareOn, setPrepareOn] = useState(false);
   const [smiteMode, setSmiteMode] = useState<SmiteMode | 'none'>('none');
   const [smiteSlot, setSmiteSlot] = useState(1);
   const [smiteVsUndead, setSmiteVsUndead] = useState(false);
@@ -188,11 +194,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
   // 3、4 次附贈行動攻擊需要盜賊快手（兩個附贈行動）
   // 副手攻擊（-1）也用掉附贈行動，算一次附贈行動攻擊
-  // 附贈行動選單的負值：-1 副手攻擊、-2 長柄致命一擊！、-3 巨武器大師附贈攻擊
+  // 附贈行動選單的負值：-1 副手攻擊、-2 長柄致命一擊！、-3 巨武器大師附贈攻擊、-4 附贈行動的武器動作
   const bonusMode = rawBonusAttacks < 0 ? rawBonusAttacks : 0;
   const useOffhand = bonusMode === -1;
   const bonusAttacks =
-    bonusMode === -1 || bonusMode === -2 ? 1
+    bonusMode === -1 || bonusMode === -2 || bonusMode === -4 ? 1
       : bonusMode === -3 ? 0
         : detect.fastHands ? rawBonusAttacks : Math.min(rawBonusAttacks, 2);
   const bonusActionUsed = bonusAttacks > 0 || bonusMode === -3;
@@ -259,6 +265,21 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const weapon =
     effWeaponId === 'shadow-blade' ? shadowBlade : equipSel ? equipSel.weapon : WEAPON_MAP[effWeaponId];
   // 身上非武器的物品（頭盔、手套…）；沒在用的具名武器不算
+  // 武器擅長與武器動作（徒手、幽影之刃沒有武器動作；魔契武器視為擅長）
+  const profSet = useMemo(() => new Set(ch.weaponProfs), [ch.weaponProfs]);
+  const actionBase =
+    weaponId === 'unarmed' || effWeaponId === 'shadow-blade'
+      ? undefined
+      : equipSel?.item.weapon?.base ?? effWeaponId;
+  const pactWeapon = detect.chaWeapon && useChaWeapon && weaponId !== 'unarmed';
+  const proficient = !actionBase || profSet.has(actionBase) || pactWeapon;
+  const weaponActs: WeaponActionDef[] = actionBase
+    ? (WEAPON_ACTIONS_BY_BASE[actionBase] ?? []).map((id) => WEAPON_ACTION_MAP[id])
+    : [];
+  const mainAction = proficient ? weaponActs.find((a) => a.id === actionId && a.cost === 'action') : undefined;
+  const bonusAction = proficient ? weaponActs.find((a) => a.cost === 'bonus') : undefined;
+  const braceAct = proficient ? weaponActs.find((a) => a.brace) : undefined;
+  const prepareAct = proficient ? weaponActs.find((a) => a.prepare) : undefined;
   const wornItems = useMemo(
     () => resolveGear(build.equipment ?? {}).items.filter((i) => !i.weapon),
     [build.equipment],
@@ -334,7 +355,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     const hate = detect.auraOfHate && !weapon.ranged && !unarmed;
     if (hate) flat += Math.max(1, ch.mods.CHA);
 
-    let atkBonus = abilityMod + ch.profBonus + effBonus + ch.itemAttackBonus;
+    // 未擅長：攻擊擲骰不加擅長加值
+    let atkBonus = abilityMod + (proficient ? ch.profBonus : 0) + effBonus + ch.itemAttackBonus;
     if (style === 'archery' && weapon.ranged) atkBonus += 2;
 
     // 裝備：致命一擊範圍、附加傷害、條件傷害
@@ -446,8 +468,37 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     const polearmFlat = flat - abilityMod - effBonus + (chaWeapon ? ch.mods.CHA : Math.max(ch.mods.STR, ch.mods.DEX));
     // 巨武器大師：近戰武器致命一擊後附贈攻擊
     const gwmBonus = bonusMode === -3 && detect.hasGwm && !weapon.ranged && !unarmed;
+    // 武器動作（每短休一次）
+    const prep = prepareOn && !!prepareAct && !weapon.ranged;
+    const prepFlat = prep ? Math.max(1, ch.mods.STR) : 0;
+    const brace = braceOn && braceAct?.brace && braceAct.brace.ranged === !!weapon.ranged ? braceAct.brace.threshold : undefined;
+    const improvisedFlat = flat - abilityMod - effBonus + Math.max(ch.mods.STR, ch.mods.DEX);
+    const actSpec = (a: WeaponActionDef, power: boolean, count = 1) => {
+      const pw = power ? 10 : 0;
+      if (a.damage === 'plain') {
+        return { attackBonus: atkBonus - (power ? 5 : 0), weaponDice: '1d4', flatBonus: 0, perHitDice: '', count };
+      }
+      if (a.damage === 'improvised') {
+        return {
+          attackBonus: atkBonus - (power ? 5 : 0), weaponDice: '1d4', flatBonus: improvisedFlat + prepFlat + pw,
+          perHitDice: perHit.join('+'), critOnlyDamage: gearFx.critOnly, count,
+        };
+      }
+      return {
+        attackBonus: atkBonus - (power ? 5 : 0), weaponDice: dice, flatBonus: flat + prepFlat + pw,
+        perHitDice: a.damage === 'half' ? '' : perHit.join('+'),
+        rerollLow: style === 'gwf' && !!weapon.twoHanded && !weapon.ranged,
+        critOnlyDamage: a.damage === 'half' ? 0 : gearFx.critOnly,
+        damageMult: (a.damage === 'half' ? 0.5 : 1) * mainMult,
+        count,
+      };
+    };
+    const wAct = mainAction && !!mainAction.ranged === !!weapon.ranged ? mainAction : undefined;
+    // 武器動作用掉一個動作：少掉一次攻擊動作的攻擊次數（額外攻擊不適用）
+    const mainAttacks = wAct ? Math.max(0, attacks - baseAttacks) : attacks;
+    const bAct = bonusMode === -4 && bonusAction && !!bonusAction.ranged === !!weapon.ranged ? bonusAction : undefined;
     const effBonusAttacks =
-      (useOffhand && !offhand) || (bonusMode === -2 && !polearm) ? 0 : bonusAttacks;
+      (useOffhand && !offhand) || (bonusMode === -2 && !polearm) || (bonusMode === -4 && !bAct) ? 0 : bonusAttacks;
     // 精準攻擊：攻擊前用卓越骰子加命中
     const precCount = detect.battleMaster && !unarmed ? Math.min(precision, attacks) : 0;
     // 反應攻擊（藉機攻擊等）：近戰；反擊再加卓越骰子
@@ -464,12 +515,12 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         targetAC: ac,
         adv: effAdv,
         critRange,
-        attacks,
+        attacks: mainAttacks,
         bonusAttacks: effBonusAttacks,
         weaponDice: dice,
         rerollLow: style === 'gwf' && !!weapon.twoHanded && !weapon.ranged,
         savage,
-        flatBonus: flat + (power ? 10 : 0),
+        flatBonus: flat + prepFlat + (power ? 10 : 0),
         perHitDice: perHit.join('+'),
         // 偷襲：需要優勢或盟友在目標旁，劣勢時不能用
         oncePerTurnDice: sneakOk && sneakOn && effAdv !== 'dis' ? detect.sneakDice : '',
@@ -484,7 +535,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         autoCrit: assassin,
         partialDice: partial,
         onceOnHitDice: onceOnHit,
-        offhand: polearm
+        offhand: bAct
+          ? actSpec(bAct, power)
+          : polearm
           ? {
               attackBonus: atkBonus - (power ? 5 : 0),
               weaponDice: '1d4',
@@ -498,6 +551,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         precision: precCount > 0 ? { count: precCount, die: detect.supDie } : undefined,
         reactionAttacks: reactOn ? [ripo ? detect.supDie : ''] : [],
         critBonusAttack: gwmBonus,
+        actionAttack: wAct ? actSpec(wAct, power, wAct.damage === 'half' ? cleaveTargets : 1) : undefined,
+        brace,
       });
     const calc = (ac: number) => calcWith(ac, powerAttackOk);
 
@@ -517,8 +572,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       tavern, manifest, savage, sneakOk, lifedrinker, gearFx, critRange,
       baseAttacks, surge, dread, curse, hate, symb, cleave, colo, manCount, flour, arcShot, assassin, mainMult,
       offhand, offhandProblem, effBonusAttacks, polearm, polearmOk, gwmBonus, precCount, reactOn, ripo,
+      wAct, bAct, brace, prep, prepFlat, mainAttacks,
     };
-  }, [bonusMode, precision, reaction, riposte, offWeapon, useOffhand, offhandBonus, sneakOn, assassinate, manoeuvres, actionSurge, flourish, hexCurse, colossus, symbiotic, cleaver, dreadAmbush, arcaneShot, murderAura, wornItems, equipSel, condOn, honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
+  }, [mainAction, bonusAction, braceAct, prepareAct, braceOn, prepareOn, cleaveTargets, proficient, bonusMode, precision, reaction, riposte, offWeapon, useOffhand, offhandBonus, sneakOn, assassinate, manoeuvres, actionSurge, flourish, hexCurse, colossus, symbiotic, cleaver, dreadAmbush, arcaneShot, murderAura, wornItems, equipSel, condOn, honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
   /* ---------- 荒野形態 DPR ---------- */
   const wildInfo = useMemo(() => wildShapeInfo(ch), [ch]);
@@ -777,6 +833,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       else if (bonusMode === -3) parts.push('巨武器大師附贈攻擊');
       else if (bonusAttacks && !useOffhand) parts.push(bonusAttacks === 2 ? '疾風連擊' : bonusAttacks > 2 ? `附贈攻擊 ×${bonusAttacks}` : '附贈攻擊');
       if (weaponResult?.precCount) parts.push(`精準攻擊 ×${weaponResult.precCount}`);
+      if (weaponResult?.wAct) parts.push(weaponResult.wAct.damage === 'half' ? `${weaponResult.wAct.name} ×${cleaveTargets}` : weaponResult.wAct.name);
+      if (weaponResult?.bAct) parts.push(weaponResult.bAct.name);
+      if (weaponResult?.brace !== undefined) parts.push('備戰');
+      if (weaponResult?.prep) parts.push('準備');
       if (weaponResult?.reactOn) parts.push(weaponResult.ripo ? '反擊' : '反應攻擊');
       if (weaponResult?.manifest) parts.push('具現');
       if (weaponResult && weaponResult.baseAttacks > detect.attacks && detect.attacks >= 2) parts.push('三次攻擊');
@@ -917,6 +977,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               <option value={-1}>副手攻擊（雙持）</option>
               {detect.polearmMaster && <option value={-2}>長柄致命一擊！（長柄武器大師，1d4）</option>}
               {detect.hasGwm && <option value={-3}>巨武器大師：附贈攻擊（致命一擊後）</option>}
+              {bonusAction && (
+                <option value={-4}>
+                  {bonusAction.name}（武器動作{bonusAction.damage === 'plain' ? '，1d4 鈍擊' : ''}）
+                </option>
+              )}
               <option value={2}>疾風連擊 ×2</option>
               {detect.fastHands && (
                 <>
@@ -945,6 +1010,47 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
                   {!detect.dualWielder && '；沒有雙持客專長只能雙持輕型武器'}
                 </div>
               )}
+            </div>
+          )}
+          {weaponActs.length > 0 && (
+            <div className="space-y-1 rounded-md bg-zinc-800/50 px-2 py-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-zinc-400">武器動作</span>
+                <select
+                  value={mainAction ? actionId : ''}
+                  onChange={(e) => setActionId(e.target.value)}
+                  disabled={!proficient}
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200 disabled:opacity-40"
+                >
+                  <option value="">不用（一般攻擊）</option>
+                  {weaponActs.filter((a) => a.cost === 'action').map((a) => (
+                    <option key={a.id} value={a.id}>{a.name}（取代攻擊動作）</option>
+                  ))}
+                </select>
+                {mainAction?.damage === 'half' && (
+                  <select value={cleaveTargets} onChange={(e) => setCleaveTargets(Number(e.target.value))}
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
+                    {[1, 2, 3].map((n) => <option key={n} value={n}>{n} 個目標</option>)}
+                  </select>
+                )}
+                {braceAct && (
+                  <Toggle checked={braceOn} onChange={setBraceOn} disabled={!proficient}
+                    label={`${braceAct.name}（犧牲 6 公尺移動：本回合傷害骰擲兩次取高）`} />
+                )}
+                {prepareAct && (
+                  <Toggle checked={prepareOn} onChange={setPrepareOn} disabled={!proficient}
+                    label={`${prepareAct.name}（犧牲 6 公尺移動：本回合近戰攻擊 +${Math.max(1, ch.mods.STR)}）`} />
+                )}
+              </div>
+              <div className="text-zinc-500">
+                {!proficient
+                  ? <span className="text-red-300">未擅長這把武器：命中不加擅長加值，也不能用武器動作。</span>
+                  : <>
+                      武器動作每短休各一次；取代攻擊動作的那種沒有額外攻擊，只打一下。
+                      {mainAction && <>{mainAction.name}：{mainAction.damage === 'improvised' ? '1d4 + 力量或敏捷' : mainAction.damage === 'plain' ? '1d4 鈍擊' : mainAction.damage === 'half' ? '武器傷害減半（附加骰不計）' : '武器傷害'}；{mainAction.rider}</>}
+                      {bonusMode === -4 && bonusAction?.rider && <>；{bonusAction.name}：{bonusAction.rider}</>}
+                    </>}
+              </div>
             </div>
           )}
           <ClassFeatureBox
@@ -1136,6 +1242,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             攻擊次數 <b className="text-zinc-300">{weaponResult.attacks + weaponResult.effBonusAttacks}</b>
             {weaponResult.offhand && !weaponResult.polearm && <>（含副手）</>}
             {weaponResult.polearm && <>（含長柄致命一擊！）</>}
+            {weaponResult.wAct && <>（{weaponResult.wAct.name}取代一次攻擊動作{weaponResult.wAct.damage === 'half' ? `，${cleaveTargets} 個目標` : ''}）</>}
+            {weaponResult.bAct && <>（含{weaponResult.bAct.name}）</>}
+            {weaponResult.brace !== undefined && <>・備戰</>}
+            {weaponResult.prep && <>・準備 +{weaponResult.prepFlat}</>}
+            {!proficient && <span className="text-red-300">・未擅長，命中不加擅長加值</span>}
             {weaponResult.reactOn && <>・另有反應攻擊 1 次{weaponResult.ripo ? `（反擊 +${detect.supDie}）` : ''}</>}
             {weaponResult.gwmBonus && <>・致命一擊後附贈攻擊（擊殺觸發未計入）</>}
             {bonusMode === -2 && !weaponResult.polearmOk && <span className="text-red-300">・長柄致命一擊！需要觸及武器、長棍或短矛</span>}

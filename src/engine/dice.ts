@@ -24,9 +24,23 @@ export function parseDice(expr: string): DiceTerm[] {
 /**
  * 單顆骰的期望值
  * rerollLow = 巨武器戰鬥（1、2 重擲一次，採用新結果）
- * savage = 兇蠻打手（每顆骰擲兩次取較高，遊戲 Reroll(MeleeWeaponDamage,20,false)）
+ * savage = 兇蠻打手（每顆骰擲兩次取較高，遊戲 Reroll(MeleeWeaponDamage,20,false)）；
+ *   數字 = 擲出不超過這個值才重擲、取較高（備戰：遊戲 Reroll(Damage, 9, false)）
  */
-function dieAvg(faces: number, rerollLow = false, savage = false): number {
+function dieAvg(faces: number, rerollLow = false, savage: boolean | number = false): number {
+  if (typeof savage === 'number' && savage < faces) {
+    // 先擲一次；不超過門檻就再擲一次取較高
+    const p = Array.from({ length: faces }, (_, i) =>
+      rerollLow && faces >= 3 ? (i < 2 ? 0 : 1 / faces) + 2 / faces / faces : 1 / faces,
+    );
+    let e = 0;
+    p.forEach((pk, i) => {
+      const k = i + 1;
+      if (k > savage) e += pk * k;
+      else e += pk * p.reduce((s, pj, j) => s + pj * Math.max(k, j + 1), 0);
+    });
+    return e;
+  }
   if (!savage) {
     const base = (faces + 1) / 2;
     if (!rerollLow || faces < 3) return base;
@@ -48,7 +62,7 @@ function dieAvg(faces: number, rerollLow = false, savage = false): number {
 }
 
 /** 期望值（含固定值） */
-export function diceAvg(terms: DiceTerm[], rerollLow = false, savage = false): number {
+export function diceAvg(terms: DiceTerm[], rerollLow = false, savage: boolean | number = false): number {
   return terms.reduce(
     (sum, t) => sum + (t.faces === 0 ? t.count : t.count * dieAvg(t.faces, rerollLow, savage)),
     0,
@@ -56,7 +70,7 @@ export function diceAvg(terms: DiceTerm[], rerollLow = false, savage = false): n
 }
 
 /** 僅骰子部分的期望值（致命一擊時加倍的部分，不含固定值） */
-export function diceOnlyAvg(terms: DiceTerm[], rerollLow = false, savage = false): number {
+export function diceOnlyAvg(terms: DiceTerm[], rerollLow = false, savage: boolean | number = false): number {
   return terms.reduce(
     (sum, t) => sum + (t.faces === 0 ? 0 : t.count * dieAvg(t.faces, rerollLow, savage)),
     0,
@@ -64,7 +78,7 @@ export function diceOnlyAvg(terms: DiceTerm[], rerollLow = false, savage = false
 }
 
 /** 第一顆骰的單骰期望（兇蠻致命一擊／兇蠻打擊加一顆武器骰用） */
-export function firstDieAvg(terms: DiceTerm[], rerollLow = false, savage = false): number {
+export function firstDieAvg(terms: DiceTerm[], rerollLow = false, savage: boolean | number = false): number {
   const t = terms.find((x) => x.faces > 0);
   return t ? dieAvg(t.faces, rerollLow, savage) : 0;
 }

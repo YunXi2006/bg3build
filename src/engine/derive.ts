@@ -1,5 +1,6 @@
 // 角色推導引擎：由 Build 選擇序列推導出角色的所有數值與已獲得能力
 
+import { weaponProficiencies } from './weaponProf';
 import type { AbilityKey } from '../types';
 import { proficiencyBonus, ABILITY_NAMES } from '../types';
 import type { BuildState } from '../store/build';
@@ -71,6 +72,8 @@ export interface DerivedCharacter {
   acNote: string;
   /** 護甲擅長（輕甲／中甲／重甲／盾牌） */
   armourProfs: ArmourProf[];
+  /** 擅長的武器（weapons 的 id） */
+  weaponProfs: string[];
   speed: number;
   initiative: number;
   savingThrows: AbilityKey[];
@@ -242,6 +245,13 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     favouredEnemyIds: Object.entries(build.subclassChoices ?? {})
       .filter(([k]) => k.startsWith('skill:fe:'))
       .flatMap(([, v]) => v),
+  });
+  const weaponProfs = weaponProficiencies({
+    firstClassId: build.levels[0]?.classId,
+    classLevels,
+    raceId: build.raceId,
+    featWeapons: build.levels.filter((l) => l.featId === 'weapon-master').flatMap((l) => l.featWeapons ?? []),
+    equipment: build.equipment,
   });
   const levelOf = (id: string) => classLevels.find((c) => c.classId === id)?.level ?? 0;
   const acResult = computeAc({
@@ -575,6 +585,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     ac,
     acNote,
     armourProfs: [...armourProfs],
+    weaponProfs: [...weaponProfs],
     speed,
     // 警覺：先攻 +5
     initiative: mods.DEX + (featIds.includes('alert') ? 5 : 0) + sumItems(items, (i) => i.initiative),

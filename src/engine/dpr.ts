@@ -90,6 +90,19 @@ export interface WeaponAttackInput {
     critOnlyDamage?: number;
     damageMult?: number;
   };
+  /** 武器動作（取代攻擊動作的那一擊；劈砍 count = 目標數），用自己的命中與傷害 */
+  actionAttack?: {
+    attackBonus: number;
+    weaponDice: string;
+    flatBonus: number;
+    perHitDice: string;
+    rerollLow?: boolean;
+    critOnlyDamage?: number;
+    damageMult?: number;
+    count: number;
+  };
+  /** 備戰：本回合傷害骰不超過此值就重擲取高（套用到所有武器攻擊） */
+  brace?: number;
   /** 迅影連擊：每回合一次，有攻擊未命中時再攻擊一次 */
   missRetry?: boolean;
   /** 武器本身傷害（武器骰、固定加值、兇蠻致命一擊、偷襲）的倍率：目標易傷 = 2 */
@@ -145,7 +158,8 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
   const perHitTerms = parseDice(input.perHitDice || '');
   const onceTerms = parseDice(input.oncePerTurnDice || '');
 
-  const sav = !!input.savage;
+  // 兇蠻打手（全部重擲取高）優先於備戰（門檻重擲）
+  const sav: boolean | number = input.savage ? true : input.brace ?? false;
   const mult = input.damageMult ?? 1;
   const wAvg = mult * diceAvg(wTerms, input.rerollLow, sav);
   const wDiceOnly = mult * diceOnlyAvg(wTerms, input.rerollLow, sav);
@@ -163,22 +177,36 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
     const t = parseDice(d || '');
     return pHit * diceAvg(t) + pCrit * diceOnlyAvg(t);
   };
+  // 自己命中與傷害的單次攻擊（副手攻擊、武器動作）
+  const special = (sp: NonNullable<WeaponAttackInput['offhand']>) => {
+    const oc = hitChances(sp.attackBonus, input.targetAC, input.adv, input.critRange);
+    const oCrit = input.autoCrit ? oc.pHit : oc.pCrit;
+    const ow = parseDice(sp.weaponDice);
+    const op = parseDice(sp.perHitDice || '');
+    const osav: boolean | number = sp.savage ? true : input.brace ?? false;
+    const om = sp.damageMult ?? 1;
+    const dpr =
+      oc.pHit * (om * (diceAvg(ow, sp.rerollLow, osav) + sp.flatBonus) + diceAvg(op)) +
+      oCrit * (om * (diceOnlyAvg(ow, sp.rerollLow, osav) + input.extraCritDies * firstDieAvg(ow, sp.rerollLow, osav)) +
+        diceOnlyAvg(op) + (sp.critOnlyDamage ?? 0));
+    return { dpr, pHit: oc.pHit };
+  };
   // 副手攻擊（取代附贈行動攻擊）
   const off = input.offhand;
   let offHit = 0;
   let offDpr = 0;
   if (off) {
-    const oc = hitChances(off.attackBonus, input.targetAC, input.adv, input.critRange);
-    const oCrit = input.autoCrit ? oc.pHit : oc.pCrit;
-    offHit = oc.pHit;
-    const ow = parseDice(off.weaponDice);
-    const op = parseDice(off.perHitDice || '');
-    const osav = !!off.savage;
-    const om = off.damageMult ?? 1;
-    offDpr =
-      oc.pHit * (om * (diceAvg(ow, off.rerollLow, osav) + off.flatBonus) + diceAvg(op)) +
-      oCrit * (om * (diceOnlyAvg(ow, off.rerollLow, osav) + input.extraCritDies * firstDieAvg(ow, off.rerollLow, osav)) +
-        diceOnlyAvg(op) + (off.critOnlyDamage ?? 0));
+    const r = special(off);
+    offHit = r.pHit;
+    offDpr = r.dpr;
+  }
+  // 武器動作
+  const act = input.actionAttack;
+  let actMissAll = 1;
+  if (act && act.count > 0) {
+    const r = special(act);
+    offDpr += r.dpr * act.count;
+    actMissAll = Math.pow(1 - r.pHit, act.count);
   }
   const bonusCount = off ? 0 : input.bonusAttacks;
   let dpr =
@@ -217,7 +245,7 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
   }
   // 「至少命中一次」：主要攻擊、附贈行動攻擊、副手攻擊、迅影連擊
   const pMissAll =
-    Math.pow(1 - pHit, input.attacks + bonusCount + retry) * (off ? 1 - offHit : 1);
+    Math.pow(1 - pHit, input.attacks + bonusCount + retry) * (off ? 1 - offHit : 1) * actMissAll;
   const pAnyHit = 1 - pMissAll;
   const critShareAll = pHit > 0 ? pCrit / pHit : 0;
   for (const d of input.onceOnHitDice ?? []) {

@@ -95,6 +95,8 @@ export interface ItemDef {
   damage?: ItemDamage[];
   /** 顯示在防禦面板的特性（反應、倒地保護等無法數值化的防禦效果） */
   trait?: { kind: TraitKind; text: string; cond?: DefenceCond };
+  /** 給予的武器擅長（weapons 的 id，或 simple／martial） */
+  weaponProfs?: string[];
   /** 其他效果說明 */
   note?: string;
 }
