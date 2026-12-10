@@ -94,6 +94,12 @@ export interface WeaponAttackInput {
   missRetry?: boolean;
   /** 武器本身傷害（武器骰、固定加值、兇蠻致命一擊、偷襲）的倍率：目標易傷 = 2 */
   damageMult?: number;
+  /** 精準攻擊：幾次攻擊的命中擲骰 + 卓越骰子（遊戲 PRECISION_ATTACK，攻擊前施放） */
+  precision?: { count: number; die: string };
+  /** 每輪額外的反應攻擊（藉機攻擊、哨兵、反擊），各自可加傷害骰 */
+  reactionAttacks?: string[];
+  /** 巨武器大師：主要攻擊有致命一擊時，附贈行動再攻擊一次（擊殺觸發不計） */
+  critBonusAttack?: boolean;
 }
 
 /**
@@ -179,6 +185,28 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
     (perAttack + extraOf(input.mainExtraDice)) * input.attacks +
     (perAttack + extraOf(input.bonusExtraDice)) * bonusCount +
     offDpr;
+  // 精準攻擊：命中擲骰 + 卓越骰子，依骰面平均命中與致命一擊率
+  if (input.precision && input.precision.count > 0) {
+    const faces = parseDice(input.precision.die).find((t) => t.faces > 0)?.faces ?? 0;
+    if (faces > 0) {
+      let ph = 0;
+      let pc = 0;
+      for (let k = 1; k <= faces; k++) {
+        const h = hitChances(input.attackBonus + k, input.targetAC, input.adv, input.critRange);
+        ph += h.pHit / faces;
+        pc += (input.autoCrit ? h.pHit : h.pCrit) / faces;
+      }
+      const boosted =
+        ph * (wAvg + perHitAvg + mult * input.flatBonus) + pc * (critExtra + (input.critOnlyDamage ?? 0));
+      dpr += Math.min(input.precision.count, input.attacks) * (boosted - perAttack);
+    }
+  }
+  // 反應攻擊（在別人的回合，不與本回合偷襲共用）
+  for (const d of input.reactionAttacks ?? []) dpr += perAttack + extraOf(d);
+  // 巨武器大師附贈攻擊：主要攻擊中至少一次致命一擊
+  if (input.critBonusAttack && input.attacks > 0) {
+    dpr += (1 - Math.pow(1 - pCrit, input.attacks)) * perAttack;
+  }
   // 迅影連擊：有任何一次主要攻擊未命中，就多打一次（每回合一次）
   const pAllHit = Math.pow(pHit, input.attacks);
   const retry = input.missRetry && input.attacks > 0 ? 1 - pAllHit : 0;
@@ -199,8 +227,9 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
   // 偷襲：每回合一次，以「至少命中一次」的機率計算
   const note: string[] = [];
   if (onceTerms.length > 0) {
-    dpr += mult * diceAvg(onceTerms) * pAnyHit;
-    note.push(`偷襲以至少命中一次的機率（${Math.round(pAnyHit * 100)}%）計入`);
+    // 偷襲骰在致命一擊時加倍（以觸發那次命中的致命一擊比例計）
+    dpr += mult * diceAvg(onceTerms) * pAnyHit * (1 + critShareAll);
+    note.push(`偷襲以至少命中一次的機率（${Math.round(pAnyHit * 100)}%）計入，致命一擊時骰數加倍`);
   }
 
   // 至聖斬（致命一擊時骰數加倍）
@@ -269,6 +298,8 @@ export interface SpellDprInput {
   flatBonus?: number;
   /** 法術攻擊每次命中的附加骰（法威手套 1d8，致命一擊加倍） */
   hitDice?: string;
+  /** 元素導師：這些傷害類型的傷害骰最低算 2（遊戲 MinimumRollResult(Damage,2)） */
+  adeptTypes?: string[];
 }
 
 export interface DamageTypeMod {
@@ -285,12 +316,14 @@ function diceOnlyMax(terms: DiceTerm[]): number {
 }
 
 /** 一段同類型傷害的期望值（含固定值）與僅骰子部分（致命一擊加倍用），已套用類型調整 */
-function partValue(terms: DiceTerm[], type: string, mod?: DamageTypeMod) {
+function partValue(terms: DiceTerm[], type: string, mod?: DamageTypeMod, min2 = false) {
   const m = mod?.mult(type) ?? 1;
   const mx = mod?.maxDice(type) ?? false;
+  // 骰出 1 改算 2：每顆 dN 期望 + 1/N
+  const adj = min2 && !mx ? terms.reduce((s, t) => s + (t.faces > 0 ? t.count / t.faces : 0), 0) : 0;
   return {
-    avg: m * (mx ? diceMax(terms) : diceAvg(terms)),
-    diceOnly: m * (mx ? diceOnlyMax(terms) : diceOnlyAvg(terms)),
+    avg: m * ((mx ? diceMax(terms) : diceAvg(terms)) + adj),
+    diceOnly: m * ((mx ? diceOnlyMax(terms) : diceOnlyAvg(terms)) + adj),
   };
 }
 
@@ -392,8 +425,11 @@ function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
 
   let avg = 0;
   let diceOnly = 0;
+  // 元素導師只看法術的主要傷害類型（遊戲 MainDamageTypeIs）
+  const adept = !!input.adeptTypes?.includes(parts[0]?.type ?? '');
+  if (adept) note.push(`元素導師：${parts[0].type}傷害骰最低算 2`);
   for (const p of parts) {
-    const v = partValue(p.terms, p.type, input.typeMod);
+    const v = partValue(p.terms, p.type, input.typeMod, adept && p.type === parts[0].type);
     avg += v.avg;
     diceOnly += v.diceOnly;
   }

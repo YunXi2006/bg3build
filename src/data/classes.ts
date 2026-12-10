@@ -159,9 +159,9 @@ export const CLASSES: ClassDef[] = [
     ],
     features: [
       { level: 1, name: '施法', nameEn: 'Spellcasting', desc: '以感知準備並施放德魯伊法術。' },
-      { level: 2, name: '荒野形態', nameEn: 'Wild Shape', desc: '以動作變身為獾、巨蜘蛛或恐狼（每短休 2 次）；月亮結社以附贈動作變身，並可變極地熊。' },
+      { level: 2, name: '荒野形態', nameEn: 'Wild Shape', desc: '以動作變身為獾、貓、巨蜘蛛或恐狼（每短休 2 次）；月亮結社以附贈動作變身，並可變極地熊。' },
       FEAT(4),
-      { level: 4, name: '荒野形態：地底洛斯獸', nameEn: 'Wild Shape: Deep Rothé', desc: '可變身為地底洛斯獸；形態攻擊開始隨德魯伊等級增加傷害骰。' },
+      { level: 4, name: '荒野形態：地底洛斯獸、恐鴉', nameEn: 'Wild Shape: Deep Rothé, Dire Raven', desc: '可變身為地底洛斯獸或恐鴉；形態攻擊開始隨德魯伊等級增加傷害骰。' },
       { level: 5, name: '荒野打擊', nameEn: 'Wild Strike', desc: '荒野形態時，攻擊後可再攻擊一次。' },
       { level: 6, name: '荒野形態：黑豹、梟頭熊', nameEn: 'Wild Shape: Panther, Owlbear', desc: '可變身為黑豹或梟頭熊。' },
       FEAT(8),

@@ -16,6 +16,8 @@ export interface LevelChoice {
   pactBoon?: PactBoonId;
   /** 半屬性專長選擇的 +1 屬性 */
   featAbility?: AbilityKey;
+  /** 元素導師選擇的元素（強酸、寒冷、火焰、閃電、雷鳴） */
+  featElement?: string;
 }
 
 export interface SpellPick {

@@ -684,7 +684,7 @@ function LevelRow({ index, choice }: { index: number; choice: LevelChoice }) {
           <select
             value={choice.featId ?? ''}
             onChange={(e) =>
-              updateLevel(index, { featId: e.target.value || undefined, asi: undefined, featAbility: undefined })
+              updateLevel(index, { featId: e.target.value || undefined, asi: undefined, featAbility: undefined, featElement: undefined })
             }
             className={`max-w-56 rounded-md border px-2 py-1 text-sm ${choice.featId ? 'border-zinc-700 bg-zinc-900 text-zinc-200' : 'border-amber-500/50 bg-amber-500/10 text-amber-200'}`}
             title={choice.featId ? FEAT_MAP[choice.featId]?.desc : '選擇專長'}
@@ -696,6 +696,20 @@ function LevelRow({ index, choice }: { index: number; choice: LevelChoice }) {
           </select>
           {choice.featId === 'ability-improvement' && (
             <AsiPicker index={index} choice={choice} />
+          )}
+          {choice.featId === 'elemental-adept' && (
+            <select
+              value={choice.featElement ?? ''}
+              onChange={(e) => updateLevel(index, { featElement: e.target.value || undefined })}
+              className={`rounded-md border px-2 py-1 text-sm ${
+                choice.featElement
+                  ? 'border-zinc-700 bg-zinc-900 text-zinc-200'
+                  : 'border-amber-500/50 bg-amber-500/10 text-amber-200'
+              }`}
+            >
+              <option value="">選擇元素…</option>
+              {['強酸', '寒冷', '火焰', '閃電', '雷鳴'].map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
           )}
           {(() => {
             const opts = choice.featId ? FEAT_MAP[choice.featId]?.halfAsi : undefined;

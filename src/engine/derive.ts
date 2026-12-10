@@ -121,6 +121,8 @@ export interface DerivedCharacter {
   stormHeart?: number;
   /** 龍族血脈 6 級元素親和：該傷害類型的法術傷害 + 魅力調整值 */
   elementalAffinity?: { element: string; bonus: number };
+  /** 元素導師選擇的元素（可選兩次不同元素） */
+  elementalAdept: string[];
   /** 法術攻擊的致命一擊門檻（法術狙擊每個 −1） */
   spellCritRange: number;
   /** 共用法術位（多職業合算），索引 = 環數-1 */
@@ -593,6 +595,13 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     spellStats,
     stormHeart,
     elementalAffinity,
+    elementalAdept: [
+      ...new Set(
+        build.levels
+          .filter((l) => l.featId === 'elemental-adept' && l.featElement)
+          .map((l) => l.featElement!),
+      ),
+    ],
     spellCritRange: 20 - build.levels.filter((l) => l.featId === 'spell-sniper').length,
     sharedSlots,
     pactSlots,

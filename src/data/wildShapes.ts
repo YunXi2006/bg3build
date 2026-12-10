@@ -46,6 +46,21 @@ export interface WildShapeForm {
 const PHYS: DamageType[] = ['揮砍', '穿刺', '鈍擊'];
 
 export const WILD_SHAPES: WildShapeForm[] = [
+  // 偵查用形態放最前面，預設形態取最後一個解鎖的戰鬥形態
+  {
+    // 遊戲 Character.txt「Cat」：力量 3、敏捷 15、體質 10、生命值 2；爪擊只有 WildShapeDamageLow + 調整值
+    id: 'cat', name: '貓', nameEn: 'Cat', level: 2, str: 3, dex: 15, con: 10, baseAc: 10,
+    hp: [[2, 2]],
+    attack: { name: '爪擊', nameEn: 'Claws', dice: '', type: '揮砍', scaling: 'low' },
+    note: '偵查用形態；遊戲傷害至少 1 點，這裡未計入這個下限',
+  },
+  {
+    // 遊戲 Character.txt「Raven_Dire_Wildshape」：Armor 14、生命值 11；喙啄攻擊 1d6（Target_Beak）
+    id: 'raven', name: '恐鴉', nameEn: 'Dire Raven', level: 4, str: 6, dex: 14, con: 8, baseAc: 14,
+    hp: [[4, 11]],
+    attack: { name: '喙啄攻擊', nameEn: 'Beak Attack', dice: '1d6', type: '穿刺' },
+    note: '偵查用形態，可飛行；遊戲傷害至少 1 點，這裡未計入這個下限',
+  },
   {
     id: 'badger', name: '獾', nameEn: 'Badger', level: 2, str: 14, dex: 10, con: 15, baseAc: 10,
     hp: [[2, 13], [4, 17], [6, 22], [8, 29], [10, 37], [12, 48]],
@@ -163,6 +178,8 @@ export function wildShapeHp(form: WildShapeForm, druidLevel: number): number {
  * 名稱取自官方繁中語言檔；效果整理自 bg3.wiki 與遊戲資料，wiki 未寫明的傷害不列。
  */
 export const WILD_SHAPE_SPECIALS: Record<string, string[]> = {
+  cat: ['貓叫（動作：吸引附近生物靠近）'],
+  raven: ['啄咬眼珠（動作：1d6 + 升級加骰 + 調整值穿刺傷害，使目標目盲）', '飛行'],
   badger: ['掘洞（動作：鑽入地下後在附近冒出，可能使周圍生物倒伏）'],
   spider: ['蛛網（附贈動作：區域內生物減速，可能被蛛網纏住）', '蛛形跳躍（附贈動作）'],
   wolf: [
