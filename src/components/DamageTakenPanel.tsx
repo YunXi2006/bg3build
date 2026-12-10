@@ -158,6 +158,7 @@ export default function DamageTakenPanel({ ch, build }: { ch: DerivedCharacter; 
       spellResist,
       saveDis: Object.fromEntries(d.saves.map((s) => [s.ability, s.disadvantage.length > 0])) as Record<AbilityKey, boolean>,
       saveDie: d.saves[0]?.die ?? 0,
+      luck: build.raceId === 'halfling',
       flatReduction: wildStats ? 0 : c.flatReduction,
       allReduction: wildStats ? 0 : c.itemReduction,
       weaponResist: wildStats ? false : c.weaponResist,

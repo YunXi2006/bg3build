@@ -230,7 +230,7 @@ export const CLASSES: ClassDef[] = [
       { id: 'drunken-master', name: '醉拳宗', nameEn: 'Way of the Drunken Master', desc: '醉態可掬實則凌厲：跌宕步法迷惑敵人、閃轉騰挪。' },
     ],
     features: [
-      { level: 1, name: '武術', nameEn: 'Martial Arts', desc: '徒手與武僧武器以敏捷攻擊，傷害骰 1d4 起逐級成長，攻擊後可附贈行動徒手打擊。' },
+      { level: 1, name: '武術', nameEn: 'Martial Arts', desc: '徒手與武僧武器以敏捷攻擊，傷害骰 1d4（3 級 1d6、9 級 1d8），攻擊後可附贈行動徒手打擊。' },
       { level: 1, name: '無甲防禦', nameEn: 'Unarmoured Defence', desc: '未著護甲時 AC = 10 + 敏捷調整值 + 感知調整值。' },
       { level: 2, name: '氣', nameEn: 'Ki', desc: '獲得氣點，可施展疾風連擊、堅強防禦、飛簷走壁。' },
       { level: 2, name: '無甲移動', nameEn: 'Unarmoured Movement', desc: '未著護甲時移動速度提高，隨等級成長。' },

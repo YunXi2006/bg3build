@@ -229,7 +229,8 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   // ---- HP ----
   const hasTough = build.levels.some((l) => l.featId === 'tough');
   const goldDwarf = build.subraceId === 'gold-dwarf';
-  const draconic = classLevels.some((c) => c.classId === 'sorcerer' && c.subclassId === 'draconic');
+  // 龍族韌性：遊戲 IncreaseMaxHP(ClassLevel(Sorcerer))，依術士等級
+  const draconicLevel = classLevels.find((c) => c.classId === 'sorcerer' && c.subclassId === 'draconic')?.level ?? 0;
   let hp = 0;
   build.levels.forEach((lv, i) => {
     const die = CLASS_MAP[lv.classId]?.hitDie ?? 8;
@@ -237,7 +238,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   });
   if (hasTough) hp += 2 * totalLevel;
   if (goldDwarf) hp += totalLevel;
-  if (draconic) hp += totalLevel;
+  hp += draconicLevel;
   hp = Math.max(totalLevel, hp);
 
   // ---- AC（護甲、盾牌、無甲防禦）----
@@ -286,7 +287,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     profs: armourProfs,
     hasBarb: levelOf('barbarian') > 0,
     hasMonk: levelOf('monk') > 0,
-    draconic,
+    draconic: draconicLevel > 0,
     mediumArmourMaster: featIds.includes('medium-armour-master'),
     defenceStyle,
   });

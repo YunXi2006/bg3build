@@ -111,6 +111,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [targetWet, setTargetWet] = useState(false);
   const [useWrath, setUseWrath] = useState(false);
 
+  // 半身人幸運：攻擊擲骰擲出 1 時重擲（遊戲 Halfling_Lucky）
+  const luck = build.raceId === 'halfling';
   /* ---------- 從 Build 自動偵測 ---------- */
   const detect = useMemo(() => {
     const names = ch.features.map((f) => f.name);
@@ -189,7 +191,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       brutalDies: (barb && barb.level >= 9 ? 1 : 0) + (build.raceId === 'half-orc' ? 1 : 0),
       rageBonus: barb ? (barb.level >= 9 ? 3 : 2) : 0,
       hasBarb: !!barb,
-      monkDie: monk ? (monk.level >= 11 ? '1d8' : monk.level >= 5 ? '1d6' : '1d4') : '1d4',
+      // 遊戲 LevelMapValue(MartialArts)，依武僧等級：1～2 級 d4、3～8 級 d6、9～12 級 d8
+      monkDie: monk ? (monk.level >= 9 ? '1d8' : monk.level >= 3 ? '1d6' : '1d4') : '1d4',
       improvedSmite: paladin && paladin.level >= 11,
       canSmite: !!paladin && paladin.level >= 2,
       hasGwm: feats.includes('great-weapon-master'),
@@ -300,10 +303,12 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const bonusAction = proficient ? weaponActs.find((a) => a.cost === 'bonus') : undefined;
   const braceAct = proficient ? weaponActs.find((a) => a.brace) : undefined;
   const prepareAct = proficient ? weaponActs.find((a) => a.prepare) : undefined;
-  const wornItems = useMemo(
-    () => resolveGear(build.equipment ?? {}).items.filter((i) => !i.weapon),
-    [build.equipment],
-  );
+  const gearAll = useMemo(() => resolveGear(build.equipment ?? {}), [build.equipment]);
+  const wornItems = useMemo(() => gearAll.items.filter((i) => !i.weapon), [gearAll]);
+  // 副手狀態（遊戲 CommonConditions.khn 的 FightingStyle_GreatWeapon／FightingStyle_Dueling 依此判斷）
+  const hasShield = gearAll.shieldAc > 0;
+  const offItem = build.equipment?.offhand ? ITEM_MAP[build.equipment.offhand] : undefined;
+  const offWeaponEquipped = !!offItem && !offItem.shieldAc;
   // 至聖斬只能用於近戰武器攻擊
   const smiteWeaponOk = !!weapon && !weapon.ranged && weaponId !== 'unarmed';
   const smiteActive =
@@ -359,15 +364,23 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         : weapon.ability === 'DEX' ? ch.mods.DEX
           : Math.max(ch.mods.STR, ch.mods.DEX);
 
-    const dice = weaponId === 'unarmed' ? detect.monkDie : weapon.dice;
+    // 兩用武器：副手沒有武器也沒有盾牌時雙手持用，用雙手傷害骰（遊戲 FightingStyle_GreatWeapon）
+    const offhandBusy = hasShield || useOffhand || offWeaponEquipped;
+    const twoHandGrip = !unarmed && !weapon.ranged && (!!weapon.twoHanded || (!!weapon.versatileDice && !offhandBusy));
+    const versatileTwo = twoHandGrip && !weapon.twoHanded && !!weapon.versatileDice;
+    const dice = unarmed ? detect.monkDie : versatileTwo ? weapon.versatileDice! : weapon.dice;
+    // 巨武器戰鬥：雙手持用的近戰武器（含雙手持用的兩用武器）
+    const gwfOk = hasStyle('gwf') && twoHandGrip;
     // 巨武器大師（重型近戰）／神射手（遠程）：−5 命中、+10 傷害
     const powerAvailable = weapon.ranged ? detect.hasSharpshooter : detect.hasGwm && !!weapon.heavy;
     const powerAttackOk = usePowerAttack && powerAvailable;
 
     let flat = abilityMod + effBonus;
     if (useRage && detect.hasBarb && !weapon.ranged) flat += detect.rageBonus;
-    // 對決：單手持一把武器；雙持時不適用
-    if (hasStyle('duelling') && !weapon.ranged && !weapon.twoHanded && !useOffhand) flat += 2;
+    // 對決（遊戲 FightingStyle_Dueling）：單手近戰武器、副手沒有武器；兩用武器要持盾（否則視為雙手持用）
+    const duelOk = hasStyle('duelling') && !unarmed && !weapon.ranged && !weapon.twoHanded &&
+      !useOffhand && !offWeaponEquipped && (!weapon.versatileDice || hasShield);
+    if (duelOk) flat += 2;
     // 咒劍詛咒（遊戲 HexbladesCurse）：對被詛咒的目標傷害 + 擅長加值、致命一擊所需點數 −1
     const curse = hexCurse && detect.hexbladeCurse;
     if (curse) flat += ch.profBonus;
@@ -509,7 +522,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       return {
         attackBonus: atkBonus - (power ? 5 : 0), weaponDice: dice, flatBonus: flat + prepFlat + pw,
         perHitDice: a.damage === 'half' ? '' : perHit.join('+'),
-        rerollLow: hasStyle('gwf') && !!weapon.twoHanded && !weapon.ranged,
+        rerollLow: gwfOk,
         critOnlyDamage: a.damage === 'half' ? 0 : gearFx.critOnly,
         damageMult: (a.damage === 'half' ? 0.5 : 1) * mainMult,
         count,
@@ -541,6 +554,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
     const calcWith = (ac: number, power: boolean) =>
       addBoom(weaponDpr({
+        luck,
         attackBonus: atkBonus - (power ? 5 : 0),
         targetAC: ac,
         adv: effAdv,
@@ -548,7 +562,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         attacks: mainAttacks,
         bonusAttacks: effBonusAttacks,
         weaponDice: dice,
-        rerollLow: hasStyle('gwf') && !!weapon.twoHanded && !weapon.ranged,
+        rerollLow: gwfOk,
         savage,
         flatBonus: flat + prepFlat + (power ? 10 : 0),
         perHitDice: perHit.join('+'),
@@ -598,13 +612,13 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
     return {
       atkBonus: atkBonus - (powerAttackOk ? 5 : 0),
-      calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks, power,
+      calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks, power, dice, versatileTwo, duelOk, gwfOk,
       tavern, manifest, savage, sneakOk, lifedrinker, gearFx, critRange,
       baseAttacks, surge, dread, curse, hate, symb, cleave, colo, manCount, flour, arcShot, assassin, mainMult,
       offhand, offhandProblem, effBonusAttacks, polearm, polearmOk, gwmBonus, precCount, reactOn, ripo,
       wAct, bAct, brace, prep, prepFlat, mainAttacks, boomOn, boomDice, boomMove,
     };
-  }, [booming, canBoom, horde, tiger, mainAction, bonusAction, braceAct, prepareAct, braceOn, prepareOn, cleaveTargets, proficient, bonusMode, precision, reaction, riposte, offWeapon, useOffhand, offhandBonus, sneakOn, assassinate, manoeuvres, actionSurge, flourish, hexCurse, colossus, symbiotic, cleaver, dreadAmbush, arcaneShot, murderAura, wornItems, equipSel, condOn, honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, styleSet, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
+  }, [hasShield, offWeaponEquipped, luck, booming, canBoom, horde, tiger, mainAction, bonusAction, braceAct, prepareAct, braceOn, prepareOn, cleaveTargets, proficient, bonusMode, precision, reaction, riposte, offWeapon, useOffhand, offhandBonus, sneakOn, assassinate, manoeuvres, actionSurge, flourish, hexCurse, colossus, symbiotic, cleaver, dreadAmbush, arcaneShot, murderAura, wornItems, equipSel, condOn, honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, styleSet, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
   /* ---------- 荒野形態 DPR ---------- */
   const wildInfo = useMemo(() => wildShapeInfo(ch), [ch]);
@@ -761,6 +775,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       // 預兆戲法：豁免型戲法豁免成功仍受半傷
       const potentCantrip = detect.potentCantrip && real && s.level === 0 && s.attack === 'save' && !s.halfOnSave;
       return spellDpr({
+        luck,
         spell: potentCantrip ? { ...s, halfOnSave: true } : s,
         slotLevel: s.level === 0 ? 0 : slot,
         characterLevel: ch.totalLevel,
@@ -824,7 +839,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
     const isSave = spell.attack === 'save';
     return { dc, atk, isSave, calc, result: calc(isSave ? saveBonus : targetAC, isSave) };
-  }, [weapon, useWarMagic, weaponResult, detect, spellGear, useSpellmight, spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, spellcaster, targetWet, useWrath, detect.destructiveWrath, canTwin, useTwinned, canHeighten, useHeightened, quickSpell, effQuickSlot]);
+  }, [luck, weapon, useWarMagic, weaponResult, detect, spellGear, useSpellmight, spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, spellcaster, targetWet, useWrath, detect.destructiveWrath, canTwin, useTwinned, canHeighten, useHeightened, quickSpell, effQuickSlot]);
 
   /* ---------- 圖表資料 ---------- */
   const chartData = useMemo(() => {
@@ -992,14 +1007,14 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             <select value={effWeaponId} onChange={(e) => setWeaponId(e.target.value)} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
               {equipOpts.map((o) => (
                 <option key={o.key} value={o.key}>
-                  {o.item.name}（{o.weapon.dice}{o.item.weapon?.bonus ? ` +${o.item.weapon.bonus}` : ''}，{o.key === 'equipped' ? '主手' : '遠程'}）
+                  {o.item.name}（{o.weapon.dice}{o.weapon.versatileDice ? `／雙手 ${o.weapon.versatileDice}` : ''}{o.item.weapon?.bonus ? ` +${o.item.weapon.bonus}` : ''}，{o.key === 'equipped' ? '主手' : '遠程'}）
                 </option>
               ))}
               {shadowBlade && (
                 <option value="shadow-blade">{shadowBlade.name}（{shadowBlade.dice} 心靈）</option>
               )}
               {WEAPONS.map((w) => (
-                <option key={w.id} value={w.id}>{w.name}（{w.id === 'unarmed' ? detect.monkDie : w.dice}）</option>
+                <option key={w.id} value={w.id}>{w.name}（{w.id === 'unarmed' ? detect.monkDie : w.dice}{w.versatileDice ? `／雙手 ${w.versatileDice}` : ''}）</option>
               ))}
             </select>
             {equipSel ? (
@@ -1301,6 +1316,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             {weaponResult.wAct && <>（{weaponResult.wAct.name}取代一次攻擊動作{weaponResult.wAct.damage === 'half' ? `，${cleaveTargets} 個目標` : ''}）</>}
             {weaponResult.bAct && <>（含{weaponResult.bAct.name}）</>}
             {weaponResult.boomOn && <>（其中 1 次是轟鳴劍）</>}
+            ・傷害骰 <b className="text-zinc-300">{weaponResult.dice}</b>
+            {weaponResult.versatileTwo && <>（兩用武器雙手持用：副手沒有武器也沒有盾牌）</>}
+            {weaponResult.duelOk && <>・對決 +2</>}
+            {weaponResult.gwfOk && <>・巨武器戰鬥重擲 1、2</>}
             {weaponResult.brace !== undefined && <>・備戰</>}
             {weaponResult.prep && <>・準備 +{weaponResult.prepFlat}</>}
             {!proficient && <span className="text-red-300">・未擅長，命中不加擅長加值</span>}

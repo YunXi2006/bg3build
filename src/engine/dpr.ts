@@ -11,11 +11,20 @@ export function hitChances(
   targetAC: number,
   adv: AdvState,
   critRange = 20,
+  /** 半身人幸運：擲出 1 時重擲一次（優勢時兩顆各自判斷） */
+  rerollOnes = false,
 ): { pHit: number; pCrit: number } {
   const need = targetAC - attackBonus; // 需要擲出的點數
+  // 擲 1 必定未命中、擲 20 必定命中
   let p = (21 - need) / 20;
   p = Math.min(0.95, Math.max(0.05, p));
   let c = (21 - critRange) / 20;
+  // 致命一擊必定命中（bg3.wiki〈Critical hit〉），致命範圍 19～20 時命中率至少 10%
+  p = Math.max(p, c);
+  if (rerollOnes) {
+    p += p / 20;
+    c += c / 20;
+  }
 
   if (adv === 'adv') {
     p = 1 - (1 - p) * (1 - p);
@@ -29,10 +38,14 @@ export function hitChances(
 }
 
 /** 豁免檢定失敗率（目標豁免檢定加值 vs 施法 DC） */
-export function saveFailChance(dc: number, saveBonus: number): number {
-  // 目標擲 d20 + saveBonus >= DC 即成功
-  const pFail = (dc - saveBonus - 1) / 20;
-  return Math.min(0.95, Math.max(0.05, pFail));
+export function saveFailChance(dc: number, saveBonus: number, rerollOnes = false): number {
+  // 目標擲 d20 + saveBonus >= DC 即成功；BG3 豁免沒有「擲 20 必定成功、擲 1 必定失敗」
+  // （bg3.wiki〈Saving throws〉：只有專注與對話檢定例外）
+  const pFail = Math.min(1, Math.max(0, (dc - saveBonus - 1) / 20));
+  if (!rerollOnes) return pFail;
+  // 半身人幸運：擲出 1 改用重擲結果
+  const fail1 = 1 + saveBonus < dc ? 1 : 0;
+  return pFail - fail1 / 20 + pFail / 20;
 }
 
 /** 目標豁免檢定具劣勢（高強法術）：擲兩次取低，兩次都成功才算成功 */
@@ -43,6 +56,8 @@ function saveFail(dc: number, saveBonus: number, disadvantage?: boolean): number
 
 export interface WeaponAttackInput {
   attackBonus: number;
+  /** 半身人幸運：攻擊擲骰擲出 1 時重擲 */
+  luck?: boolean;
   targetAC: number;
   adv: AdvState;
   critRange: number;
@@ -152,7 +167,7 @@ export interface DprBreakdown {
 }
 
 export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
-  const hc = hitChances(input.attackBonus, input.targetAC, input.adv, input.critRange);
+  const hc = hitChances(input.attackBonus, input.targetAC, input.adv, input.critRange, input.luck);
   const pHit = hc.pHit;
   const pCrit = input.autoCrit ? hc.pHit : hc.pCrit;
 
@@ -181,7 +196,7 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
   };
   // 自己命中與傷害的單次攻擊（副手攻擊、武器動作）
   const special = (sp: NonNullable<WeaponAttackInput['offhand']>) => {
-    const oc = hitChances(sp.attackBonus, input.targetAC, input.adv, input.critRange);
+    const oc = hitChances(sp.attackBonus, input.targetAC, input.adv, input.critRange, input.luck);
     const oCrit = input.autoCrit ? oc.pHit : oc.pCrit;
     const ow = parseDice(sp.weaponDice);
     const op = parseDice(sp.perHitDice || '');
@@ -222,7 +237,7 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
       let ph = 0;
       let pc = 0;
       for (let k = 1; k <= faces; k++) {
-        const h = hitChances(input.attackBonus + k, input.targetAC, input.adv, input.critRange);
+        const h = hitChances(input.attackBonus + k, input.targetAC, input.adv, input.critRange, input.luck);
         ph += h.pHit / faces;
         pc += (input.autoCrit ? h.pHit : h.pCrit) / faces;
       }
@@ -334,6 +349,8 @@ export interface SpellDprInput {
   weapon?: { name: string; perAttack: number; hitAvg: number; pHit: number; ranged: boolean };
   /** 施法關鍵屬性調整值（addCastingMod 的法術用） */
   castingMod?: number;
+  /** 半身人幸運：法術攻擊擲骰擲出 1 時重擲 */
+  luck?: boolean;
 }
 
 export interface DamageTypeMod {
@@ -505,7 +522,7 @@ function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
   if (spell.addCastingMod) note.push(`傷害 + 施法關鍵屬性調整值（${castMod >= 0 ? '+' : ''}${castMod}）`);
   const extraFlat = (input.flatBonus ?? 0) + castMod;
   if (spell.attack === 'melee' || spell.attack === 'ranged') {
-    const { pHit, pCrit } = hitChances(input.spellAttackBonus, input.targetAC, input.adv, input.critRange ?? 20);
+    const { pHit, pCrit } = hitChances(input.spellAttackBonus, input.targetAC, input.adv, input.critRange ?? 20, input.luck);
     const flat = (spell.id === 'eldritch-blast' ? input.agonizingMod : 0) + extraFlat;
     const hd = parseDice(input.hitDice ?? '');
     let perAttack = pHit * (avg + flat + diceAvg(hd)) + pCrit * (diceOnly + diceOnlyAvg(hd));

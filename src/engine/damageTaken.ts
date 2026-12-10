@@ -41,6 +41,8 @@ export interface DefenderState {
   saveDis?: Record<AbilityKey, boolean>;
   /** 豁免另加 1dN（0 = 沒有） */
   saveDie?: number;
+  /** 半身人幸運：豁免擲出 1 時重擲 */
+  luck?: boolean;
   /** 生效中的抗性／免疫（常駐＋開啟的條件效果） */
   resist: Partial<Record<DamageType, 'resist' | 'immune'>>;
   /** 防衛靈光：法術傷害抗性 */
@@ -222,10 +224,10 @@ export function attackTaken(a: IncomingAttack, d: DefenderState): TakenResult {
 const fmtN = (x: number) => (Math.round(x * 10) / 10).toString();
 
 /** 豁免失敗率：含 1dN 加值與優勢／劣勢（加值骰只擲一次，d20 擲兩次） */
-export function saveFailWith(dc: number, bonus: number, adv: boolean, dis: boolean, die = 0): number {
+export function saveFailWith(dc: number, bonus: number, adv: boolean, dis: boolean, die = 0, luck = false): number {
   const ks = die > 0 ? Array.from({ length: die }, (_, i) => i + 1) : [0];
   const one = (k: number) => {
-    const p = saveFailChance(dc, bonus + k);
+    const p = saveFailChance(dc, bonus + k, luck);
     if (adv && !dis) return p * p; // 兩次都失敗才算失敗
     if (dis && !adv) return 1 - (1 - p) * (1 - p);
     return p;
@@ -238,7 +240,7 @@ export function saveTaken(s: IncomingSave, d: DefenderState): TakenResult {
   const full = mitigate(d, raw, s.type, 'spell');
   const adv = d.saveAdv[s.ability];
   const dis = !!d.saveDis?.[s.ability];
-  const pFail = saveFailWith(s.dc, d.saveBonus[s.ability], adv, dis, d.saveDie ?? 0);
+  const pFail = saveFailWith(s.dc, d.saveBonus[s.ability], adv, dis, d.saveDie ?? 0, !!d.luck);
   const notes: string[] = [];
   const n = Math.max(0, s.count);
 
@@ -262,6 +264,7 @@ export function saveTaken(s: IncomingSave, d: DefenderState): TakenResult {
   else if (adv) notes.push('豁免具優勢');
   else if (dis) notes.push('豁免具劣勢');
   if (d.saveDie) notes.push(`豁免 +1d${d.saveDie}`);
+  if (d.luck) notes.push('半身人幸運：擲出 1 重擲');
   const rn = resistNote(d, s.type, 'spell');
   if (rn) notes.push(rn);
   if (d.allReduction) notes.push(`所有傷害 −${d.allReduction}`);
