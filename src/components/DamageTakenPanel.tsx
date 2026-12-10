@@ -11,6 +11,10 @@ import {
 import { parseDice } from '../engine/dice';
 import type { AdvState } from '../engine/dpr';
 import { wildShapeInfo, availableForms, formStats } from '../engine/wildShape';
+import type { BuildState } from '../store/build';
+import { encodeBuild } from '../store/share';
+import { useCompareStore, COMPARE_X, MAX_COMPARE, compareName } from '../store/compare';
+import ComparePanel from './ComparePanel';
 
 const fmt1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -25,15 +29,16 @@ const REACTION_NAMES: Record<ReactionId, string> = {
   flare: '守禦閃光（一次攻擊劣勢）',
   block: '盾牌大師：格擋',
 };
-const ATK_RANGE = Array.from({ length: 14 }, (_, i) => i + 2); // 敵人命中 +2 ~ +15
-const DC_RANGE = Array.from({ length: 13 }, (_, i) => i + 10); // DC 10 ~ 22
+const ATK_RANGE = COMPARE_X['taken-attack']; // 敵人命中 +2 ~ +15
+const DC_RANGE = COMPARE_X['taken-save']; // DC 10 ~ 22
 
 type Mode = 'attack' | 'save';
 
 const sel = 'rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200';
 const num = 'w-14 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-zinc-200';
 
-export default function DamageTakenPanel({ ch, elixirId }: { ch: DerivedCharacter; elixirId?: string }) {
+export default function DamageTakenPanel({ ch, build }: { ch: DerivedCharacter; build: BuildState }) {
+  const elixirId = build.equipment?.elixir;
   const d = ch.defence;
   const c = d.combat;
   const [mode, setMode] = useState<Mode>('attack');
@@ -196,6 +201,36 @@ export default function DamageTakenPanel({ ch, elixirId }: { ch: DerivedCharacte
   // 形態生命值歸零時變回原形，超出的傷害由本體承受
   const ehp = (wildStats?.hp ?? 0) + ch.hp + tempHp;
   const rounds = result && result.dmg > 0 ? ehp / result.dmg : Infinity;
+
+  // 比較：每回合承傷曲線（橫軸同上方的圖）與有效 HP
+  const cmpKind = mode === 'attack' ? 'taken-attack' : 'taken-save';
+  const curve = result ? range.map((x) => round1(run(false, x)!.dmg)) : null;
+  const compareCount = useCompareStore((s) => s.entries.filter((e) => e.kind === cmpKind).length);
+  const addCompare = useCompareStore((s) => s.add);
+  const compareDetail = () => {
+    const parts: string[] = [];
+    if (mode === 'attack') {
+      parts.push(`${SOURCE_NAMES[source]} ${atkDice} ${atkType} ×${attacks}`);
+      if (ranged) parts.push('遠程');
+      if (enemyAdv !== 'normal') parts.push(enemyAdv === 'adv' ? '敵人優勢' : '敵人劣勢');
+    } else {
+      parts.push(`${ABILITY_NAMES[saveAbility]}豁免 ${saveDice} ${saveType} ×${saveCount}${half ? '' : '・不減半'}`);
+    }
+    if (wildForm) parts.push(`荒野形態：${wildForm.name}`);
+    if (effReaction !== 'none') parts.push(REACTION_NAMES[effReaction]);
+    if (rage && c.rage) parts.push(bear && c.wildheart ? '狂暴（蠻熊之心）' : '狂暴');
+    if (haste) parts.push('加速');
+    if (faith) parts.push('虔誠護盾');
+    if (blur) parts.push('朦朧術');
+    if (dodge) parts.push('閃避');
+    if (extraAc) parts.push(`AC +${extraAc}`);
+    if (tempHp) parts.push(`臨時生命值 ${tempHp}`);
+    return parts.join('・');
+  };
+  const saveCompare = () => {
+    if (!curve) return;
+    addCompare({ kind: cmpKind, name: compareName(ch, build), detail: compareDetail(), dpr: curve, ehp, code: encodeBuild(build) });
+  };
   const tempHints = d.traits.filter((t) => t.kind === 'temphp' || t.name === '奧術守禦');
   const deathSaves = d.traits.filter((t) => t.kind === 'death');
 
@@ -209,6 +244,7 @@ export default function DamageTakenPanel({ ch, elixirId }: { ch: DerivedCharacte
   }
 
   return (
+    <>
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
       <div className="mb-3 flex items-center justify-between">
         <span className="text-sm font-semibold text-zinc-100">承傷期望</span>
@@ -391,6 +427,14 @@ export default function DamageTakenPanel({ ch, elixirId }: { ch: DerivedCharacte
             {result.notes.map((n, i) => <span key={i}>・{n}</span>)}
             {hasOptions && bareResult && <span>・不用防禦選項為 {fmt1(bareResult.dmg)}</span>}
           </div>
+          <button
+            onClick={saveCompare}
+            disabled={!curve || compareCount >= MAX_COMPARE}
+            title={compareCount >= MAX_COMPARE ? `最多比較 ${MAX_COMPARE} 組，先刪除一組` : '把目前的 Build、敵人與防禦設定存成一條曲線'}
+            className="mt-1 rounded bg-zinc-700/60 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            ＋ 加入比較（{compareCount}/{MAX_COMPARE}）
+          </button>
           {deathSaves.length > 0 && (
             <div className="mt-1 text-[11px] text-zinc-500">
               倒地保護：{deathSaves.map((t) => t.name).join('、')}（生命值歸零時恢復 1 點，未計入回合數）
@@ -434,6 +478,8 @@ export default function DamageTakenPanel({ ch, elixirId }: { ch: DerivedCharacte
         簡化模型：以平均傷害計算；反應每回合一次；護盾術在會被命中、但 AC +5 就能擋下時才施放。已計入裝備的 AC、豁免、抗性、減傷與免疫致命一擊；豁免型法術一律視為對抗法術。
       </p>
     </div>
+    <ComparePanel kind={cmpKind} current={curve} currentEhp={ehp} />
+    </>
   );
 }
 

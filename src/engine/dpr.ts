@@ -71,6 +71,8 @@ export interface WeaponAttackInput {
   smite?: SmiteInput;
   /** 重擊法術：每回合一次、加在第一次命中（致命一擊時骰數加倍） */
   smiteSpellDice?: string;
+  /** 只在致命一擊時的附加傷害期望值（惡毒短劍 7、偷生之劍 10） */
+  critOnlyDamage?: number;
 }
 
 /**
@@ -123,7 +125,8 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
   const critExtra =
     wDiceOnly + diceOnlyAvg(perHitTerms) + input.extraCritDies * firstDieAvg(wTerms, input.rerollLow, sav);
 
-  const perAttack = pHit * (wAvg + perHitAvg + input.flatBonus) + pCrit * critExtra;
+  const perAttack =
+    pHit * (wAvg + perHitAvg + input.flatBonus) + pCrit * (critExtra + (input.critOnlyDamage ?? 0));
   const totalAttacks = input.attacks + input.bonusAttacks;
   // 只加在部分攻擊的額外骰（致命一擊時骰數加倍）
   const extraOf = (d?: string) => {
@@ -204,6 +207,10 @@ export interface SpellDprInput {
   saveDisadvantage?: boolean;
   /** 成雙法術：同時指定的目標數（傷害以總和計） */
   targets?: number;
+  /** 每次傷害 + 固定值（威能長袍：戲法 + 魅力），攻擊型每道命中各加一次 */
+  flatBonus?: number;
+  /** 法術攻擊每次命中的附加骰（法威手套 1d8，致命一擊加倍） */
+  hitDice?: string;
 }
 
 export interface DamageTypeMod {
@@ -340,13 +347,16 @@ function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
     note.push(`元素親和：${tb.type}傷害 +${tb.amount}`);
   }
 
+  const extraFlat = input.flatBonus ?? 0;
   if (spell.attack === 'melee' || spell.attack === 'ranged') {
     const { pHit, pCrit } = hitChances(input.spellAttackBonus, input.targetAC, input.adv, input.critRange ?? 20);
-    const flat = spell.id === 'eldritch-blast' ? input.agonizingMod : 0;
-    const perAttack = pHit * (avg + flat) + pCrit * diceOnly;
+    const flat = (spell.id === 'eldritch-blast' ? input.agonizingMod : 0) + extraFlat;
+    const hd = parseDice(input.hitDice ?? '');
+    const perAttack = pHit * (avg + flat + diceAvg(hd)) + pCrit * (diceOnly + diceOnlyAvg(hd));
     return { dpr: perAttack * multiHits, pHit, pCrit, perAttack, note };
   }
 
+  avg += extraFlat;
   if (spell.attack === 'save') {
     const pFail = saveFail(input.spellDC, input.targetSaveBonus, input.saveDisadvantage);
     const dpr = avg * (pFail + (spell.halfOnSave ? (1 - pFail) * 0.5 : 0));

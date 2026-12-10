@@ -9,13 +9,13 @@ import { WEAPONS, WEAPON_MAP, type WeaponDef } from '../data/weapons';
 import { SPELL_MAP } from '../data/spells';
 import type { SpellDef } from '../types';
 import { CONCENTRATION_BUFFS, SMITE_SPELLS, smiteSpellDice } from '../data/weaponBuffs';
-import { RACE_MAP } from '../data/races';
-import { CLASS_MAP } from '../data/classes';
 import { encodeBuild } from '../store/share';
-import { useCompareStore, COMPARE_AC, MAX_COMPARE } from '../store/compare';
+import { useCompareStore, COMPARE_AC, MAX_COMPARE, compareName } from '../store/compare';
 import ComparePanel from './ComparePanel';
 import { TWINNABLE } from '../data/classOptions';
-import { ITEM_MAP } from '../data/items';
+import { ITEM_MAP, type ItemDef } from '../data/items';
+import { resolveGear } from '../engine/gear';
+import { gearAttackEffects, gearSpellEffects } from '../engine/gearDamage';
 import { wildShapeInfo, availableForms, formStats, formAttack, type FormStats, type FormAttack } from '../engine/wildShape';
 import type { WildShapeForm } from '../data/wildShapes';
 
@@ -37,7 +37,12 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
   // 武器模式
   // 有裝備特殊武器（影響屬性的物品）時預設用它
-  const [weaponId, setWeaponId] = useState(() => (build.equipment?.weapon ? 'equipped' : 'greatsword'));
+  const [weaponId, setWeaponId] = useState(() =>
+    build.equipment?.weapon ? 'equipped' : build.equipment?.ranged ? 'equipped-ranged' : 'greatsword',
+  );
+  // 裝備的條件傷害開關（物品 id:序號）
+  const [condOn, setCondOn] = useState<Record<string, boolean>>({});
+  const [useSpellmight, setUseSpellmight] = useState(false);
   const [weaponBonus, setWeaponBonus] = useState(0);
   const [style, setStyle] = useState<FightingStyle>('none');
   const [useRage, setUseRage] = useState(false);
@@ -160,17 +165,30 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       dice: `${n}d8`, ability: 'finesse', damageType: '心靈', light: true,
     };
   }, [shadowBladeTop]);
-  const equippedItem = build.equipment?.weapon ? ITEM_MAP[build.equipment.weapon] : undefined;
-  const equippedWeapon = useMemo((): WeaponDef | undefined => {
-    const base = equippedItem?.weapon ? WEAPON_MAP[equippedItem.weapon.base] : undefined;
-    return base && equippedItem ? { ...base, id: 'equipped', name: equippedItem.name } : undefined;
-  }, [equippedItem]);
+  // 裝備欄的具名武器：主手（equipped）與遠程武器欄（equipped-ranged）
+  const mainId = build.equipment?.weapon;
+  const rangedId = build.equipment?.ranged;
+  const equipOpts = useMemo(() => {
+    const out: { key: string; item: ItemDef; weapon: WeaponDef }[] = [];
+    for (const [key, id] of [['equipped', mainId], ['equipped-ranged', rangedId]] as const) {
+      const item = id ? ITEM_MAP[id] : undefined;
+      const base = item?.weapon ? WEAPON_MAP[item.weapon.base] : undefined;
+      if (item && base) out.push({ key, item, weapon: { ...base, id: key, name: item.name } });
+    }
+    return out;
+  }, [mainId, rangedId]);
+  const equipSel = equipOpts.find((o) => o.key === weaponId);
   const effWeaponId =
-    (weaponId === 'shadow-blade' && !shadowBlade) || (weaponId === 'equipped' && !equippedWeapon) ? 'greatsword' : weaponId;
+    (weaponId === 'shadow-blade' && !shadowBlade) || (weaponId.startsWith('equipped') && !equipSel) ? 'greatsword' : weaponId;
   // 特殊武器的附魔固定，不用手動選
-  const effBonus = effWeaponId === 'equipped' ? equippedItem?.weapon?.bonus ?? 0 : weaponBonus;
+  const effBonus = equipSel ? equipSel.item.weapon?.bonus ?? 0 : weaponBonus;
   const weapon =
-    effWeaponId === 'shadow-blade' ? shadowBlade : effWeaponId === 'equipped' ? equippedWeapon : WEAPON_MAP[effWeaponId];
+    effWeaponId === 'shadow-blade' ? shadowBlade : equipSel ? equipSel.weapon : WEAPON_MAP[effWeaponId];
+  // 身上非武器的物品（頭盔、手套…）；沒在用的具名武器不算
+  const wornItems = useMemo(
+    () => resolveGear(build.equipment ?? {}).items.filter((i) => !i.weapon),
+    [build.equipment],
+  );
   // 至聖斬只能用於近戰武器攻擊
   const smiteWeaponOk = !!weapon && !weapon.ranged && weaponId !== 'unarmed';
   const smiteActive =
@@ -234,7 +252,15 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     let atkBonus = abilityMod + ch.profBonus + effBonus + ch.itemAttackBonus;
     if (style === 'archery' && weapon.ranged) atkBonus += 2;
 
-    const perHit: string[] = [];
+    // 裝備：致命一擊範圍、附加傷害、條件傷害
+    const gearFx = gearAttackEffects(wornItems, equipSel?.item, {
+      unarmed, ranged: !!weapon.ranged, mods: ch.mods, profBonus: ch.profBonus, adv, condOn,
+    });
+    atkBonus += gearFx.attackBonus;
+    flat += gearFx.flat;
+    const critRange = Math.max(2, detect.critRange - gearFx.critBonus);
+
+    const perHit: string[] = [...gearFx.perHitDice];
     // 酒館毆鬥者（遊戲 TavernBrawler）：近戰徒手攻擊的命中與傷害再加一次力量調整值
     const tavern = detect.hasTavernBrawler && unarmed;
     if (tavern) {
@@ -270,7 +296,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         attackBonus: atkBonus - (power ? 5 : 0),
         targetAC: ac,
         adv,
-        critRange: detect.critRange,
+        critRange,
         attacks,
         bonusAttacks,
         weaponDice: dice,
@@ -286,6 +312,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         smiteSpellDice: spellSmite,
         mainExtraDice: fangs ? '1d10' : undefined,
         bonusExtraDice: fangs ? '1d4' : undefined,
+        critOnlyDamage: gearFx.critOnly,
       });
     const calc = (ac: number) => calcWith(ac, powerAttackOk);
 
@@ -302,9 +329,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     return {
       atkBonus: atkBonus - (powerAttackOk ? 5 : 0),
       calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks, power,
-      tavern, manifest, savage, sneakOk, lifedrinker,
+      tavern, manifest, savage, sneakOk, lifedrinker, gearFx, critRange,
     };
-  }, [honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
+  }, [wornItems, equipSel, condOn, honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
   /* ---------- 荒野形態 DPR ---------- */
   const wildInfo = useMemo(() => wildShapeInfo(ch), [ch]);
@@ -414,6 +441,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const quickSlotOptions = quickSpell ? slotOptsFor(quickSpell) : [];
   const effQuickSlot = quickSlotOptions.includes(quickSlot) ? quickSlot : quickSlotOptions[0] ?? 0;
 
+  const spellGear = useMemo(() => gearSpellEffects(wornItems, ch.mods), [wornItems, ch.mods]);
   const spellResult = useMemo(() => {
     if (!spell || ch.totalLevel === 0) return null;
     const statsOf = (s: SpellDef) => {
@@ -436,15 +464,22 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           }
         : undefined;
     const ea = ch.elementalAffinity;
+    const gs = spellGear;
+    const mightOn = useSpellmight && !!gs.spellmight;
 
     // 一個法術一次只能套用一種超魔：成雙／高強用在主要法術，瞬發的那個只有瞬發
     const one = (s: SpellDef, slot: number, acOrSave: number, isSave: boolean, main: boolean) => {
       const st = statsOf(s);
+      const real = !s.kiCost && !s.tag;
+      const isAttack = s.attack === 'melee' || s.attack === 'ranged';
       return spellDpr({
         spell: s,
         slotLevel: s.level === 0 ? 0 : slot,
         characterLevel: ch.totalLevel,
-        spellAttackBonus: st.atk,
+        spellAttackBonus: st.atk - (mightOn && isAttack ? 5 : 0),
+        // 威能長袍：戲法傷害 + 魅力；法威手套：法術攻擊 −5、+1d8
+        flatBonus: real && s.level === 0 ? gs.cantripFlat : 0,
+        hitDice: mightOn && isAttack ? '1d8' : undefined,
         spellDC: st.dc,
         targetAC: isSave ? targetAC : acOrSave,
         targetSaveBonus: isSave ? acOrSave : saveBonus,
@@ -483,7 +518,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
     const isSave = spell.attack === 'save';
     return { dc, atk, isSave, calc, result: calc(isSave ? saveBonus : targetAC, isSave) };
-  }, [spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, spellcaster, targetWet, useWrath, detect.destructiveWrath, canTwin, useTwinned, canHeighten, useHeightened, quickSpell, effQuickSlot]);
+  }, [spellGear, useSpellmight, spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, spellcaster, targetWet, useWrath, detect.destructiveWrath, canTwin, useTwinned, canHeighten, useHeightened, quickSpell, effQuickSlot]);
 
   /* ---------- 圖表資料 ---------- */
   const chartData = useMemo(() => {
@@ -554,14 +589,12 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     return parts.filter(Boolean).join('・');
   };
 
-  const compareCount = useCompareStore((s) => s.entries.length);
+  const compareCount = useCompareStore((s) => s.entries.filter((e) => (e.kind ?? 'dpr') === 'dpr').length);
   const addCompare = useCompareStore((s) => s.add);
   const saveCompare = () => {
     if (!compareCurve) return;
-    const race = build.raceId ? RACE_MAP[build.raceId]?.name : undefined;
-    const classes = ch.classLevels.map((c) => `${CLASS_MAP[c.classId]?.name ?? c.classId} ${c.level}`).join('／');
     addCompare({
-      name: [race, classes].filter(Boolean).join(' '),
+      name: compareName(ch, build),
       detail: compareDetail(),
       dpr: compareCurve,
       code: encodeBuild(build),
@@ -627,11 +660,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         <div className="space-y-2 text-xs">
           <div className="flex flex-wrap gap-2">
             <select value={effWeaponId} onChange={(e) => setWeaponId(e.target.value)} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
-              {equippedWeapon && (
-                <option value="equipped">
-                  {equippedWeapon.name}（{equippedWeapon.dice}{equippedItem?.weapon?.bonus ? ` +${equippedItem.weapon.bonus}` : ''}，已裝備）
+              {equipOpts.map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.item.name}（{o.weapon.dice}{o.item.weapon?.bonus ? ` +${o.item.weapon.bonus}` : ''}，{o.key === 'equipped' ? '主手' : '遠程'}）
                 </option>
-              )}
+              ))}
               {shadowBlade && (
                 <option value="shadow-blade">{shadowBlade.name}（{shadowBlade.dice} 心靈）</option>
               )}
@@ -639,7 +672,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
                 <option key={w.id} value={w.id}>{w.name}（{w.id === 'unarmed' ? detect.monkDie : w.dice}）</option>
               ))}
             </select>
-            {effWeaponId === 'equipped' ? (
+            {equipSel ? (
               <span className="self-center text-zinc-400">+{effBonus} 武器（物品固定）</span>
             ) : (
               <select value={weaponBonus} onChange={(e) => setWeaponBonus(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
@@ -844,8 +877,24 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             {detect.sneakDice && (weaponResult.sneakOk
               ? <>・偷襲 <b className="text-zinc-300">{detect.sneakDice}</b></>
               : <>・偷襲不計（需靈巧或遠程武器）</>)}
-            {detect.critRange < 20 && <>・致命一擊 <b className="text-zinc-300">19-20</b></>}
+            {weaponResult.critRange < 20 && <>・致命一擊 <b className="text-zinc-300">{weaponResult.critRange}-20</b></>}
           </div>
+          {(weaponResult.gearFx.applied.length > 0 || weaponResult.gearFx.conditional.length > 0) && (
+            <div className="space-y-1 rounded-md bg-emerald-500/5 px-2 py-1.5">
+              {weaponResult.gearFx.applied.length > 0 && (
+                <div className="text-zinc-500">
+                  <span className="text-emerald-300/90">裝備</span>　{weaponResult.gearFx.applied.join('；')}
+                </div>
+              )}
+              {weaponResult.gearFx.conditional.length > 0 && (
+                <div className="flex flex-wrap gap-x-3 gap-y-1">
+                  {weaponResult.gearFx.conditional.map((c) => (
+                    <Toggle key={c.key} checked={c.on} onChange={(v) => setCondOn((o) => ({ ...o, [c.key]: v }))} label={c.label} />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -906,6 +955,19 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               <Toggle checked={useHeightened} onChange={setUseHeightened} label="高強法術（豁免檢定劣勢，3 術法點）" />
             )}
             <Toggle checked={targetWet} onChange={setTargetWet} label="目標濡溼（閃電、寒冷 ×2，火焰 ×½）" />
+            {spellGear.spellmight && (
+              <Toggle
+                checked={useSpellmight}
+                onChange={setUseSpellmight}
+                label={`${spellGear.spellmight}：法術攻擊 −5、傷害 +1d8`}
+                disabled={!(spell?.attack === 'melee' || spell?.attack === 'ranged')}
+              />
+            )}
+            {spellGear.cantripFlat !== 0 && spell?.level === 0 && (
+              <span className="self-center text-zinc-400">
+                {spellGear.cantripSource}：戲法傷害 {fmtMod(spellGear.cantripFlat)}
+              </span>
+            )}
             {detect.destructiveWrath && (
               <Toggle checked={useWrath} onChange={setUseWrath} label="毀滅狂怒（閃電、雷鳴傷害骰取最大值）" />
             )}
