@@ -7,6 +7,13 @@
 import type { AbilityKey } from '../types';
 import type { ArmourType } from './armour';
 import type { DamageType, DefenceCond, TraitKind } from '../engine/defence';
+import { GAME_ITEMS, HAND_RARITY } from './itemsGame';
+
+/** 遊戲稀有度（官方中文：精良、稀有、珍奇、傳奇） */
+export type Rarity = 'uncommon' | 'rare' | 'veryRare' | 'legendary';
+export const RARITY_GROUPS: [Rarity | undefined, string][] = [
+  ['legendary', '傳奇'], ['veryRare', '珍奇'], ['rare', '稀有'], ['uncommon', '精良'], [undefined, '其他'],
+];
 
 export type ItemSlot =
   | 'head' | 'cloak' | 'body' | 'hands' | 'feet' | 'neck' | 'ring'
@@ -33,6 +40,7 @@ export interface ItemDef {
   name: string;
   nameEn: string;
   slot: ItemSlot;
+  rarity?: Rarity;
   effects?: AbilityEffect[];
   /** 具名護甲：基礎 AC 已含魔法加值 */
   armour?: {
@@ -107,7 +115,8 @@ export const SLOT_NAME: Record<ItemSlot, string> = {
 
 const ALL6: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
-export const ITEMS: ItemDef[] = [
+// 手選的常用終局物品（效果逐一對照遊戲資料手寫，含 DPR 用的條件傷害）
+const HAND_ITEMS: ItemDef[] = [
   // ---- 頭盔 ----
   { id: 'helldusk-helmet', name: '黯獄頭盔', nameEn: 'Helldusk Helmet', slot: 'head',
     critImmune: true, spellSaves: 2, immune: ['目盲'], note: '黑暗視覺 12 公尺；可施放焚寂凝視' },
@@ -360,6 +369,12 @@ export const ITEMS: ItemDef[] = [
     effects: [{ ability: 'STR', set: 21 }], note: '持續到長休' },
   { id: 'elixir-cloud-giant', name: '雲巨人力量靈藥', nameEn: 'Elixir of Cloud Giant Strength', slot: 'elixir',
     effects: [{ ability: 'STR', set: 27 }], note: '持續到長休' },
+];
+
+/** 手選清單在前；其餘稀有以上的遊戲物品由 itemsGame.ts 自動產生 */
+export const ITEMS: ItemDef[] = [
+  ...HAND_ITEMS.map((i) => ({ ...i, rarity: i.rarity ?? HAND_RARITY[i.nameEn.toLowerCase()] })),
+  ...GAME_ITEMS,
 ];
 
 export const ITEM_MAP: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));

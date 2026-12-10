@@ -10,7 +10,7 @@ import { CLASSES, CLASS_MAP } from '../data/classes';
 import { SKILL_MAP } from '../data/skills';
 import { FEATS, FEAT_MAP } from '../data/feats';
 import { ARMOURS, ARMOUR_MAP, ARMOUR_TYPE_NAME } from '../data/armour';
-import { ITEMS, ITEM_MAP, MIRROR_OF_LOSS, itemEffectText, type ItemSlot } from '../data/items';
+import { ITEMS, ITEM_MAP, MIRROR_OF_LOSS, RARITY_GROUPS, itemEffectText, type ItemDef, type ItemSlot } from '../data/items';
 import { WEAPON_MAP } from '../data/weapons';
 import { resolveGear, type ItemField } from '../engine/gear';
 import { ABILITY_NAMES, type AbilityKey } from '../types';
@@ -317,6 +317,18 @@ function SkillSection({ ch }: { ch: DerivedCharacter }) {
   );
 }
 
+/** 稀有度標籤（同名的一般護甲與稀有護甲靠這個分辨）：「稀有，」 */
+function rarityName(i: ItemDef): string {
+  const t = RARITY_GROUPS.find(([r]) => r && r === i.rarity)?.[1];
+  return t ? `${t}，` : '';
+}
+
+/** 依遊戲稀有度分組（傳奇在最前），沒有物品的組別省略 */
+function byRarity(items: ItemDef[]): [string, ItemDef[]][] {
+  return RARITY_GROUPS.map(([r, title]) => [title, items.filter((i) => i.rarity === r)] as [string, ItemDef[]])
+    .filter(([, list]) => list.length > 0);
+}
+
 /* ---------- 裝備：護甲／盾牌 ---------- */
 function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
   const { levels, equipment, setEquipment } = useBuildStore();
@@ -390,7 +402,7 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
                 ))}
                 {bodyItems.filter((i) => i.armour?.type === t).map((i) => (
                   <option key={i.id} value={`item:${i.id}`}>
-                    ★ {i.name}（AC {i.armour!.ac}
+                    ★ {i.name}（{rarityName(i)}AC {i.armour!.ac}
                     {t === 'light' || i.armour!.fullDex ? ' + 敏捷' : t === 'medium' ? ' + 敏捷，上限 2' : ''}）
                   </option>
                 ))}
@@ -398,7 +410,7 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
             ))}
             <optgroup label="衣物（不算著甲）">
               {bodyItems.filter((i) => !i.armour).map((i) => (
-                <option key={i.id} value={`item:${i.id}`}>★ {i.name}</option>
+                <option key={i.id} value={`item:${i.id}`}>★ {i.name}{i.rarity ? `（${rarityName(i).slice(0, -1)}）` : ''}</option>
               ))}
             </optgroup>
           </select>
@@ -417,8 +429,12 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
           <select value={offValue} onChange={(e) => setOff(e.target.value)} className={sel}>
             <option value="">無</option>
             <option value="shield">盾牌（AC 2）</option>
-            {ITEMS.filter((i) => i.slot === 'offhand').map((i) => (
-              <option key={i.id} value={i.id}>★ {i.name}（AC {i.shieldAc}）</option>
+            {byRarity(ITEMS.filter((i) => i.slot === 'offhand')).map(([title, list]) => (
+              <optgroup key={title} label={title}>
+                {list.map((i) => (
+                  <option key={i.id} value={i.id}>★ {i.name}（AC {i.shieldAc}）</option>
+                ))}
+              </optgroup>
             ))}
           </select>
           {gear.shieldAc > 0 && !profs.has('shield') && <span className="text-red-400/80">未擅長</span>}
@@ -477,11 +493,15 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
                 className={`${sel} w-full`}
               >
                 <option value="">{label}：無</option>
-                {ITEMS.filter((i) => i.slot === slot).map((i) => (
-                  <option key={i.id} value={i.id} disabled={i.id === other}>
-                    {label}：{i.name}
-                    {i.weapon ? `（${WEAPON_MAP[i.weapon.base]?.name ?? ''}${i.weapon.bonus ? ` +${i.weapon.bonus}` : ''}）` : ''}
-                  </option>
+                {byRarity(ITEMS.filter((i) => i.slot === slot)).map(([title, list]) => (
+                  <optgroup key={title} label={title}>
+                    {list.map((i) => (
+                      <option key={i.id} value={i.id} disabled={i.id === other}>
+                        {label}：{i.name}
+                        {i.weapon ? `（${WEAPON_MAP[i.weapon.base]?.name ?? ''}${i.weapon.bonus ? ` +${i.weapon.bonus}` : ''}）` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
               {cur && (

@@ -60,6 +60,8 @@ export function gearAttackEffects(
       const key = `${item.id}:${i}`;
       let on = true;
       if (d.cond === '具優勢的攻擊') on = opts.adv === 'adv';
+      // 只加在徒手攻擊（遊戲 CharacterUnarmedDamage）：依攻擊方式自動判斷，不需開關
+      else if (d.cond === '徒手攻擊') on = opts.unarmed;
       else if (d.cond && d.cond !== '致命一擊') {
         on = !!opts.condOn[key];
         r.conditional.push({ key, label: `${item.name}：${d.cond} ${dmgText(d)}`, on });
