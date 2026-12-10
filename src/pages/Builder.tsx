@@ -18,6 +18,7 @@ import CharacterPanel from '../components/CharacterPanel';
 import DprPanel from '../components/DprPanel';
 import DamageTakenPanel from '../components/DamageTakenPanel';
 import SpellPicker, { OptionBlock } from '../components/SpellPicker';
+import { PASSIVE_OPTIONS } from '../data/classPassives';
 
 const ABILITY_ORDER: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
@@ -722,7 +723,7 @@ function LevelRow({ index, choice }: { index: number; choice: LevelChoice }) {
           <select
             value={choice.featId ?? ''}
             onChange={(e) =>
-              updateLevel(index, { featId: e.target.value || undefined, asi: undefined, featAbility: undefined, featElement: undefined, featWeapons: undefined })
+              updateLevel(index, { featId: e.target.value || undefined, asi: undefined, featAbility: undefined, featElement: undefined, featWeapons: undefined, featManoeuvres: undefined })
             }
             className={`max-w-56 rounded-md border px-2 py-1 text-sm ${choice.featId ? 'border-zinc-700 bg-zinc-900 text-zinc-200' : 'border-amber-500/50 bg-amber-500/10 text-amber-200'}`}
             title={choice.featId ? FEAT_MAP[choice.featId]?.desc : '選擇專長'}
@@ -756,6 +757,32 @@ function LevelRow({ index, choice }: { index: number; choice: LevelChoice }) {
                   <option value="">武器 {k + 1}…</option>
                   {WEAPONS.filter((w) => w.id !== 'unarmed' && (w.id === cur[k] || !cur.includes(w.id))).map((w) => (
                     <option key={w.id} value={w.id}>{w.name}</option>
+                  ))}
+                </select>
+              );
+            })}
+          {choice.featId === 'martial-adept' &&
+            [0, 1].map((k) => {
+              const cur = choice.featManoeuvres ?? [];
+              return (
+                <select
+                  key={k}
+                  value={cur[k] ?? ''}
+                  onChange={(e) => {
+                    const next = [...cur];
+                    next[k] = e.target.value;
+                    updateLevel(index, { featManoeuvres: next.filter(Boolean) });
+                  }}
+                  title={PASSIVE_OPTIONS.man.find((o) => o.id === cur[k])?.desc}
+                  className={`rounded-md border px-2 py-1 text-sm ${
+                    cur[k]
+                      ? 'border-zinc-700 bg-zinc-900 text-zinc-200'
+                      : 'border-amber-500/50 bg-amber-500/10 text-amber-200'
+                  }`}
+                >
+                  <option value="">戰技 {k + 1}…</option>
+                  {PASSIVE_OPTIONS.man.filter((o) => o.id === cur[k] || !cur.includes(o.id)).map((o) => (
+                    <option key={o.id} value={o.id} title={o.desc}>{o.name}</option>
                   ))}
                 </select>
               );

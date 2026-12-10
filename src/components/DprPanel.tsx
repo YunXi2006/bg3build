@@ -175,9 +175,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       // 奧法騎士 7 級戰鬥魔法：以動作施放戲法後，附贈行動武器攻擊
       warMagic: sub('fighter', 'eldritch-knight', 7),
       battleMaster,
-      // 精準攻擊、反擊要在戰技中選到
-      precisionOk: battleMaster && ch.passives.includes('man-precision'),
-      riposteOk: battleMaster && ch.passives.includes('man-riposte'),
+      // 精準攻擊、反擊要在戰技中選到（戰鬥大師或戰技專家專長）
+      precisionOk: (battleMaster || martialAdept) && ch.passives.includes('man-precision'),
+      riposteOk: (battleMaster || martialAdept) && ch.passives.includes('man-riposte'),
       bhaalistArmour: build.equipment?.body === 'bhaalist-armour',
       attacks,
       sneakDice,

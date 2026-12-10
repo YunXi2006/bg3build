@@ -2,6 +2,7 @@
 
 import { weaponProficiencies } from './weaponProf';
 import { derivePassiveChoices } from './passiveChoices';
+import { PASSIVE_OPTIONS } from '../data/classPassives';
 import type { AbilityKey } from '../types';
 import { proficiencyBonus, ABILITY_NAMES } from '../types';
 import type { BuildState } from '../store/build';
@@ -261,7 +262,16 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   const levelOf = (id: string) => classLevels.find((c) => c.classId === id)?.level ?? 0;
   // ---- 職業被動選擇 ----
   const passiveResult = derivePassiveChoices(classLevels, build.subclassChoices ?? {});
-  const passives = passiveResult.passives;
+  // 戰技專家專長的兩個戰技也算進來（與戰鬥大師已選的重複就不重複列）
+  const featManoeuvres = build.levels
+    .filter((l) => l.featId === 'martial-adept')
+    .flatMap((l) => (l.featManoeuvres ?? []).filter((id) => id.startsWith('man-')));
+  const passives = [...new Set([...passiveResult.passives, ...featManoeuvres])];
+  build.levels.forEach((l) => {
+    if (l.featId === 'martial-adept' && (l.featManoeuvres ?? []).length < 2) {
+      warnings.push(`戰技專家：還有 ${2 - (l.featManoeuvres ?? []).length} 個戰技未選（在等級升級區）。`);
+    }
+  });
   for (const c of passiveResult.choices) {
     const title = c.label.replace(/：選.*$/, '');
     if (c.selected.length < c.count) warnings.push(`${title}：還有 ${c.count - c.selected.length} 個未選（在職業區）。`);
@@ -368,6 +378,10 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
       const o = c.options.find((x) => x.id === id);
       if (o) features.push({ name: `${title}：${o.name}`, desc: o.desc, source: CLASS_MAP[c.classId]?.name ?? '', level: lvl });
     }
+  }
+  for (const id of featManoeuvres) {
+    const o = PASSIVE_OPTIONS.man.find((x) => x.id === id);
+    if (o) features.push({ name: `戰技專家：${o.name}`, desc: o.desc, source: '專長' });
   }
   for (const id of classOptions.invocations) {
     const d = INVOCATIONS.find((x) => x.id === id)!;

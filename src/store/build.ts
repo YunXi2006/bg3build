@@ -20,6 +20,8 @@ export interface LevelChoice {
   featElement?: string;
   /** 武器大師選擇的四種武器（weapons 的 id） */
   featWeapons?: string[];
+  /** 戰技專家選擇的兩個戰技（classPassives 的 man-*） */
+  featManoeuvres?: string[];
 }
 
 export interface SpellPick {
