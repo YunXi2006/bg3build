@@ -10,6 +10,7 @@ import {
 } from '../engine/damageTaken';
 import { parseDice } from '../engine/dice';
 import type { AdvState } from '../engine/dpr';
+import { wildShapeInfo, availableForms, formStats } from '../engine/wildShape';
 
 const fmt1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -32,7 +33,7 @@ type Mode = 'attack' | 'save';
 const sel = 'rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200';
 const num = 'w-14 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-zinc-200';
 
-export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
+export default function DamageTakenPanel({ ch, elixirId }: { ch: DerivedCharacter; elixirId?: string }) {
   const d = ch.defence;
   const c = d.combat;
   const [mode, setMode] = useState<Mode>('attack');
@@ -66,6 +67,12 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
   // 裝備的條件效果
   const [displace, setDisplace] = useState(true);
   const [arcanic, setArcanic] = useState(false);
+  // 荒野形態：以形態承受傷害（'' = 角色本體）
+  const [wildId, setWildId] = useState('');
+  const wildInfo = useMemo(() => wildShapeInfo(ch), [ch]);
+  const wildForms = useMemo(() => (wildInfo ? availableForms(wildInfo) : []), [wildInfo]);
+  const wildForm = wildForms.find((f) => f.id === wildId);
+  const wildStats = wildForm && wildInfo ? formStats(wildForm, wildInfo, elixirId) : undefined;
 
   // 可以開關的條件抗性（狂暴另外處理）
   const condResists = useMemo(
@@ -82,7 +89,9 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
     if (c.shieldBlock) list.push('block');
     return list;
   }, [c]);
-  const effReaction = reactions.includes(reaction) ? reaction : 'none';
+  const formReactions: ReactionId[] = ['none', 'uncanny', 'deflect'];
+  const effReaction =
+    reactions.includes(reaction) && (!wildForm || formReactions.includes(reaction)) ? reaction : 'none';
 
   const diceOk = (s: string) => parseDice(s).length > 0;
   const incomingType = mode === 'attack' ? atkType : saveType;
@@ -96,6 +105,13 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
     let spellResist = false;
     if (!bare) {
       if (rage && c.rage) add(bear && c.wildheart ? DAMAGE_TYPES.filter((t) => t !== '心靈') : PHYSICAL);
+    }
+    // 形態自帶抗性（元素執政官：非魔法物理抗性、元素抗性與免疫）常駐
+    if (wildForm) {
+      for (const r of wildForm.resist ?? []) if (!r.nonMagical || source === 'weapon') add(r.types);
+      for (const t of wildForm.immune ?? []) resist[t] = 'immune';
+    }
+    if (!bare) {
       condResists.forEach((r, i) => {
         if (!condOn[i]) return;
         if (r.source === '防衛靈光') spellResist = true;
@@ -103,14 +119,22 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
         else add(r.types);
       });
     }
-    const arcanicOn = !bare && arcanic && c.arcanicDefence !== undefined;
+    // 形態中裝備不生效：極效防禦長袍、移位斗篷、物品減傷都不算
+    const arcanicOn = !wildStats && !bare && arcanic && c.arcanicDefence !== undefined;
     const ac =
-      ch.ac +
-      (bare ? 0 : (haste ? 2 : 0) + (faith ? 2 : 0) + (bladesong && c.bladesongAc ? c.bladesongAc : 0) + extraAc) +
+      (wildStats ? wildStats.ac : ch.ac) +
+      (bare ? 0 : (haste ? 2 : 0) + (faith ? 2 : 0) + (!wildStats && bladesong && c.bladesongAc ? c.bladesongAc : 0) + extraAc) +
       (arcanicOn ? 1 : 0);
     // 豁免型法術一律視為「對抗法術」：加上黯獄頭盔等的法術豁免加值
+    // 形態的力量、敏捷、體質豁免 = 形態調整值 + 角色的豁免擅長
+    const formSave = (ab: AbilityKey) =>
+      wildStats && (ab === 'STR' || ab === 'DEX' || ab === 'CON') ? wildStats.mods[ab] : undefined;
     const saveBonus = Object.fromEntries(
-      d.saves.map((s) => [s.ability, s.bonus + s.spellBonus + (arcanicOn ? c.arcanicDefence! : 0)]),
+      d.saves.map((s) => {
+        const f = formSave(s.ability);
+        if (f !== undefined) return [s.ability, f + (s.proficient ? ch.profBonus : 0)];
+        return [s.ability, s.bonus + s.spellBonus + (arcanicOn ? c.arcanicDefence! : 0)];
+      }),
     ) as Record<AbilityKey, number>;
     const saveAdv = Object.fromEntries(
       d.saves.map((s) => [
@@ -129,11 +153,11 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
       spellResist,
       saveDis: Object.fromEntries(d.saves.map((s) => [s.ability, s.disadvantage.length > 0])) as Record<AbilityKey, boolean>,
       saveDie: d.saves[0]?.die ?? 0,
-      flatReduction: c.flatReduction,
-      allReduction: c.itemReduction,
-      weaponResist: c.weaponResist,
-      critImmune: c.critImmune,
-      displacement: !bare && displace && c.displacement,
+      flatReduction: wildStats ? 0 : c.flatReduction,
+      allReduction: wildStats ? 0 : c.itemReduction,
+      weaponResist: wildStats ? false : c.weaponResist,
+      critImmune: wildStats ? false : c.critImmune,
+      displacement: !wildStats && !bare && displace && c.displacement,
       evasion: c.evasion,
       reaction: bare ? 'none' : effReaction,
       deflectAvg: c.deflectAvg ?? 0,
@@ -169,7 +193,8 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
     ? range.map((x) => ({ x, dmg: round1(run(false, x)!.dmg), bare: round1(run(true, x)!.dmg) }))
     : [];
   const xLabel = mode === 'attack' ? '敵人命中加值' : '法術豁免 DC';
-  const ehp = ch.hp + tempHp;
+  // 形態生命值歸零時變回原形，超出的傷害由本體承受
+  const ehp = (wildStats?.hp ?? 0) + ch.hp + tempHp;
   const rounds = result && result.dmg > 0 ? ehp / result.dmg : Infinity;
   const tempHints = d.traits.filter((t) => t.kind === 'temphp' || t.name === '奧術守禦');
   const deathSaves = d.traits.filter((t) => t.kind === 'death');
@@ -271,8 +296,14 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
       <div className="mt-2 space-y-2 rounded-md bg-sky-500/5 px-2 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sky-300/90">防禦選項</span>
+          {wildForms.length > 0 && (
+            <select value={wildForm?.id ?? ''} onChange={(e) => setWildId(e.target.value)} className={sel}>
+              <option value="">角色本體</option>
+              {wildForms.map((f) => <option key={f.id} value={f.id}>荒野形態：{f.name}</option>)}
+            </select>
+          )}
           <select value={effReaction} onChange={(e) => setReaction(e.target.value as ReactionId)} className={sel}>
-            {reactions.map((r) => (
+            {reactions.filter((r) => !wildForm || formReactions.includes(r)).map((r) => (
               <option key={r} value={r}>
                 反應：{REACTION_NAMES[r]}
                 {r === 'shield' && !knowsShield ? '（未習得）' : ''}
@@ -291,13 +322,13 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
         <div className="flex flex-wrap gap-x-3 gap-y-1">
           {c.rage && <Toggle checked={rage} onChange={setRage} label="狂暴（物理抗性、力量豁免優勢）" />}
           {c.rage && c.wildheart && <Toggle checked={bear} onChange={setBear} label="蠻熊之心（心靈以外全抗）" disabled={!rage} />}
-          {c.bladesongAc && <Toggle checked={bladesong} onChange={setBladesong} label={`劍歌（AC +${c.bladesongAc}）`} />}
+          {c.bladesongAc && !wildForm && <Toggle checked={bladesong} onChange={setBladesong} label={`劍歌（AC +${c.bladesongAc}）`} />}
           <Toggle checked={haste} onChange={setHaste} label="加速（AC +2）" />
           <Toggle checked={faith} onChange={setFaith} label="虔誠護盾（AC +2）" />
           <Toggle checked={blur} onChange={setBlur} label="朦朧術（攻擊具劣勢）" />
           <Toggle checked={dodge} onChange={setDodge} label="閃避（攻擊劣勢、敏捷豁免優勢）" />
-          {c.displacement && <Toggle checked={displace} onChange={setDisplace} label="移位斗篷（攻擊劣勢直到你受傷）" />}
-          {c.arcanicDefence !== undefined && (
+          {c.displacement && !wildForm && <Toggle checked={displace} onChange={setDisplace} label="移位斗篷（攻擊劣勢直到你受傷）" />}
+          {c.arcanicDefence !== undefined && !wildForm && (
             <Toggle
               checked={arcanic}
               onChange={setArcanic}
@@ -313,6 +344,14 @@ export default function DamageTakenPanel({ ch }: { ch: DerivedCharacter }) {
             />
           ))}
         </div>
+        {wildForm && wildStats && (
+          <div className="text-zinc-500">
+            {wildForm.name}：AC <b className="text-zinc-300">{wildStats.ac}</b>・生命值 <b className="text-zinc-300">{wildStats.hp}</b>
+            （歸零後變回原形，本體 {ch.hp}）・力量／敏捷／體質豁免改用形態屬性；裝備效果不生效，不能施放護盾術
+            {wildForm.resist && <>・{wildForm.resist.map((r) => `${r.types.join('、')}${r.nonMagical ? '（非魔法）' : ''}抗性`).join('、')}</>}
+            {wildForm.immune && <>・{wildForm.immune.join('、')}免疫</>}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2 text-zinc-400">
           <label className="flex items-center gap-1">
             臨時生命值

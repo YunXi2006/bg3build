@@ -16,10 +16,12 @@ import { useCompareStore, COMPARE_AC, MAX_COMPARE } from '../store/compare';
 import ComparePanel from './ComparePanel';
 import { TWINNABLE } from '../data/classOptions';
 import { ITEM_MAP } from '../data/items';
+import { wildShapeInfo, availableForms, formStats, formAttack, type FormStats, type FormAttack } from '../engine/wildShape';
+import type { WildShapeForm } from '../data/wildShapes';
 
 const fmtMod = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
-type Mode = 'weapon' | 'spell';
+type Mode = 'weapon' | 'spell' | 'wild';
 type FightingStyle = 'none' | 'archery' | 'duelling' | 'gwf' | 'twf';
 
 const fmt1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
@@ -52,6 +54,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [smiteMode, setSmiteMode] = useState<SmiteMode | 'none'>('none');
   const [smiteSlot, setSmiteSlot] = useState(1);
   const [smiteVsUndead, setSmiteVsUndead] = useState(false);
+
+  // 荒野形態模式
+  const [wildFormId, setWildFormId] = useState('');
 
   // 法術模式
   const [spellId, setSpellId] = useState('fire-bolt');
@@ -301,6 +306,43 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     };
   }, [honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
+  /* ---------- 荒野形態 DPR ---------- */
+  const wildInfo = useMemo(() => wildShapeInfo(ch), [ch]);
+  const wildForms = useMemo(() => (wildInfo ? availableForms(wildInfo) : []), [wildInfo]);
+  // 預設最晚解鎖（通常最強）的形態
+  const wildForm =
+    wildForms.find((f) => f.id === wildFormId) ?? (wildForms.length > 0 ? wildForms[wildForms.length - 1] : undefined);
+  const wildResult = useMemo(() => {
+    if (!wildInfo || !wildForm) return null;
+    const stats = formStats(wildForm, wildInfo, build.equipment?.elixir);
+    const atk = formAttack(wildForm, stats, wildInfo, {
+      profBonus: ch.profBonus,
+      martialExtraAttack: detect.attacks >= 2,
+      tavernBrawler: detect.hasTavernBrawler,
+      duelling: style === 'duelling',
+    });
+    // 兇蠻打手、半獸人兇蠻打擊只對持武器的元素執政官有效（bg3.wiki）；勇士的精通致命一擊有效
+    const savage = detect.hasSavage && atk.isWeapon;
+    const calc = (ac: number) =>
+      weaponDpr({
+        attackBonus: atk.attackBonus,
+        targetAC: ac,
+        adv,
+        critRange: detect.critRange,
+        attacks: atk.attacks,
+        bonusAttacks: 0,
+        weaponDice: atk.weaponDice,
+        rerollLow: style === 'gwf' && wildForm.id === 'myrmidon-water',
+        savage,
+        flatBonus: atk.flatBonus,
+        perHitDice: atk.perHitDice,
+        oncePerTurnDice: '',
+        extraCritDies: atk.isWeapon && build.raceId === 'half-orc' ? 1 : 0,
+      });
+    return { form: wildForm, stats, atk, savage, calc, result: calc(targetAC) };
+  }, [wildInfo, wildForm, build.equipment?.elixir, build.raceId, ch.profBonus, detect, style, adv, targetAC]);
+  const effMode: Mode = mode === 'wild' && !wildResult ? 'weapon' : mode;
+
   /* ---------- 法術 DPR ---------- */
   // 已選的傷害法術排前面，其次是可用法術表中的其他傷害法術
   const { pickedDamage, otherDamage } = useMemo(() => {
@@ -446,13 +488,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   /* ---------- 圖表資料 ---------- */
   const chartData = useMemo(() => {
     if (ch.totalLevel === 0) return [];
-    if (mode === 'weapon' && weaponResult) {
-      return Array.from({ length: 13 }, (_, i) => {
-        const ac = 10 + i;
-        return { x: ac, dpr: Math.round(weaponResult.calc(ac).dpr * 10) / 10 };
-      });
-    }
-    if (mode === 'spell' && spellResult && spellResult.result) {
+    const byAc = (calc: (ac: number) => { dpr: number }) =>
+      Array.from({ length: 13 }, (_, i) => ({ x: 10 + i, dpr: Math.round(calc(10 + i).dpr * 10) / 10 }));
+    if (effMode === 'weapon' && weaponResult) return byAc(weaponResult.calc);
+    if (effMode === 'wild' && wildResult) return byAc(wildResult.calc);
+    if (effMode === 'spell' && spellResult && spellResult.result) {
       if (spellResult.isSave) {
         return Array.from({ length: 11 }, (_, i) => ({
           x: i,
@@ -465,12 +505,13 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       });
     }
     return [];
-  }, [mode, weaponResult, spellResult, ch.totalLevel]);
+  }, [effMode, weaponResult, wildResult, spellResult, ch.totalLevel]);
 
   /* ---------- 比較：以目標 AC 為橫軸的曲線（豁免型法術為固定值）＋設定摘要 ---------- */
   const compareCurve = useMemo((): number[] | null => {
-    if (mode === 'weapon' && weaponResult) return COMPARE_AC.map((ac) => round1(weaponResult.calc(ac).dpr));
-    if (mode === 'spell' && spellResult?.result) {
+    if (effMode === 'weapon' && weaponResult) return COMPARE_AC.map((ac) => round1(weaponResult.calc(ac).dpr));
+    if (effMode === 'wild' && wildResult) return COMPARE_AC.map((ac) => round1(wildResult.calc(ac).dpr));
+    if (effMode === 'spell' && spellResult?.result) {
       if (spellResult.isSave) {
         const v = round1(spellResult.calc(saveBonus, true)?.dpr ?? 0);
         return COMPARE_AC.map(() => v);
@@ -478,11 +519,15 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       return COMPARE_AC.map((ac) => round1(spellResult.calc(ac, false)?.dpr ?? 0));
     }
     return null;
-  }, [mode, weaponResult, spellResult, saveBonus]);
+  }, [effMode, weaponResult, wildResult, spellResult, saveBonus]);
 
   const compareDetail = (): string => {
     const parts: string[] = [];
-    if (mode === 'weapon' && weapon) {
+    if (effMode === 'wild' && wildResult) {
+      parts.push(`荒野形態：${wildResult.form.name}`, `攻擊 ${wildResult.atk.attacks} 次`);
+      if (wildResult.atk.tavern) parts.push('酒館毆鬥者');
+      if (wildResult.stats.elixirNote) parts.push(wildResult.stats.elixirNote);
+    } else if (effMode === 'weapon' && weapon) {
       parts.push(`${weapon.name}${effBonus ? ` +${effBonus}` : ''}`);
       if (style !== 'none') parts.push(STYLE_LABEL[style]);
       if (bonusAttacks) parts.push(bonusAttacks === 2 ? '疾風連擊' : bonusAttacks > 2 ? `附贈攻擊 ×${bonusAttacks}` : '附贈攻擊');
@@ -532,9 +577,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     );
   }
 
-  const active = mode === 'weapon' ? weaponResult?.result : spellResult?.result;
-  const xLabel = mode === 'spell' && spellResult?.isSave ? '目標豁免檢定加值' : '目標 AC';
-  const refX = mode === 'spell' && spellResult?.isSave ? saveBonus : targetAC;
+  const active =
+    effMode === 'weapon' ? weaponResult?.result : effMode === 'wild' ? wildResult?.result : spellResult?.result;
+  const xLabel = effMode === 'spell' && spellResult?.isSave ? '目標豁免檢定加值' : '目標 AC';
+  const refX = effMode === 'spell' && spellResult?.isSave ? saveBonus : targetAC;
 
   return (
     <>
@@ -542,13 +588,13 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       <div className="mb-3 flex items-center justify-between">
         <span className="text-sm font-semibold text-zinc-100">傷害期望（DPR）</span>
         <div className="flex rounded-md bg-zinc-800 p-0.5">
-          {(['weapon', 'spell'] as Mode[]).map((m) => (
+          {((wildResult ? ['weapon', 'spell', 'wild'] : ['weapon', 'spell']) as Mode[]).map((m) => (
             <button
               key={m}
               onClick={() => setMode(m)}
-              className={`rounded px-2.5 py-1 text-xs ${mode === m ? 'bg-amber-500/25 text-amber-200' : 'text-zinc-400'}`}
+              className={`rounded px-2.5 py-1 text-xs ${effMode === m ? 'bg-amber-500/25 text-amber-200' : 'text-zinc-400'}`}
             >
-              {m === 'weapon' ? '武器攻擊' : '法術'}
+              {m === 'weapon' ? '武器攻擊' : m === 'spell' ? '法術' : '荒野形態'}
             </button>
           ))}
         </div>
@@ -577,7 +623,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         </div>
       </div>
 
-      {mode === 'weapon' && weaponResult && (
+      {effMode === 'weapon' && weaponResult && (
         <div className="space-y-2 text-xs">
           <div className="flex flex-wrap gap-2">
             <select value={effWeaponId} onChange={(e) => setWeaponId(e.target.value)} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
@@ -803,7 +849,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         </div>
       )}
 
-      {mode === 'spell' && spellResult && (
+      {effMode === 'spell' && spellResult && (
         <div className="space-y-2 text-xs">
           <div className="flex flex-wrap gap-2">
             <select value={spell?.id} onChange={(e) => { setSpellId(e.target.value); setSlotLevel(SPELL_MAP[e.target.value]?.level ?? 0); }} className="max-w-56 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
@@ -906,6 +952,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         </div>
       )}
 
+      {effMode === 'wild' && wildResult && (
+        <WildShapeSection r={wildResult} forms={wildForms} onForm={setWildFormId} style={style} onStyle={setStyle} />
+      )}
+
       {/* 結果 */}
       {active && (
         <div className="mt-3 rounded-lg bg-zinc-800/70 px-3 py-2">
@@ -923,7 +973,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               ＋ 加入比較（{compareCount}/{MAX_COMPARE}）
             </button>
             <span>
-              {mode === 'spell' && spellResult?.isSave
+              {effMode === 'spell' && spellResult?.isSave
                 ? `豁免檢定失敗率 ${Math.round(active.pHit * 100)}%`
                 : `命中率 ${Math.round(active.pHit * 100)}%・致命一擊率 ${Math.round(active.pCrit * 100)}%`}
             </span>
@@ -1038,5 +1088,80 @@ function Toggle({ checked, onChange, label, disabled }: {
       />
       {label}
     </label>
+  );
+}
+
+function WildShapeSection({ r, forms, onForm, style, onStyle }: {
+  r: { form: WildShapeForm; stats: FormStats; atk: FormAttack; savage: boolean };
+  forms: WildShapeForm[];
+  onForm: (id: string) => void;
+  style: FightingStyle;
+  onStyle: (s: FightingStyle) => void;
+}) {
+  const { form, stats, atk } = r;
+  const a = form.attack;
+  const sel = 'rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200';
+  const dmg = [
+    [a.dice, atk.scalingDie].filter(Boolean).join('+'),
+    a.flat ? String(a.flat) : '',
+  ].filter(Boolean).join('+');
+  const flat = atk.abilityMod + (a.weapon?.bonus ?? 0);
+  const styleOk = atk.isWeapon && (style === 'none' || (form.id === 'myrmidon-water' ? style === 'gwf' : style === 'duelling'));
+  return (
+    <div className="space-y-2 text-xs">
+      <div className="flex flex-wrap gap-2">
+        <select value={form.id} onChange={(e) => onForm(e.target.value)} className={sel}>
+          {forms.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.name}（德魯伊 {f.level} 級{f.moon ? '・月亮結社' : ''}{f.charges ? `・耗 ${f.charges} 次` : ''}）
+            </option>
+          ))}
+        </select>
+        {atk.isWeapon && (
+          <select value={styleOk ? style : 'none'} onChange={(e) => onStyle(e.target.value as FightingStyle)} className={sel}>
+            <option value="none">無戰鬥風格</option>
+            {form.id === 'myrmidon-water'
+              ? <option value="gwf">巨武器戰鬥（重擲 1、2）</option>
+              : <option value="duelling">對決（+2 傷害）</option>}
+          </select>
+        )}
+      </div>
+      <div className="grid grid-cols-5 gap-1 text-center">
+        {([
+          ['AC', stats.ac],
+          ['生命值', stats.hp],
+          ['力量', stats.scores.STR],
+          ['敏捷', stats.scores.DEX],
+          ['體質', stats.scores.CON],
+        ] as [string, number][]).map(([k, v]) => (
+          <div key={k} className="rounded bg-zinc-800/60 py-1">
+            <div className="text-[10px] text-zinc-500">{k}</div>
+            <div className="text-sm font-semibold text-zinc-200">{v}</div>
+          </div>
+        ))}
+      </div>
+      <div className="text-zinc-400">
+        {a.name}：<b className="text-zinc-200">{dmg}{flat !== 0 && fmtMod(flat)}</b> {a.type}
+        {a.extra?.map((e, i) => <span key={i}>＋{e.dice} {e.type}</span>)}
+        {a.note && <span className="text-zinc-500">（{a.note}）</span>}
+      </div>
+      <div className="text-zinc-500">
+        命中加值 <b className="text-zinc-300">+{atk.attackBonus}</b>・
+        攻擊次數 <b className="text-zinc-300">{atk.attacks}</b>{atk.attacksNote && `（${atk.attacksNote}）`}
+        {atk.tavern && (
+          <>・酒館毆鬥者（命中 {fmtMod(stats.mods.STR)}，{atk.tavernSegments > 1 ? `${atk.tavernSegments} 段傷害各` : '傷害'} {fmtMod(stats.mods.STR)}）</>
+        )}
+        {r.savage && <>・兇蠻打手</>}
+        {form.charges && <>・每次變身消耗 {form.charges} 次荒野形態</>}
+      </div>
+      {(form.note || stats.elixirNote) && (
+        <div className="text-zinc-500">{[form.note, stats.elixirNote && `${stats.elixirNote}（靈藥在形態中仍有效）`].filter(Boolean).join('；')}</div>
+      )}
+      <div className="text-[11px] leading-4 text-zinc-600">
+        形態取代力量、敏捷、體質，裝備的效果不生效（靈藥除外），以形態的生命值另計一條血。
+        只計算可重複使用的主要攻擊；猛撲、鎖喉撲擊等有冷卻的特殊動作未計入。
+        月亮結社 6 級的原初打擊讓形態攻擊視為魔法，只影響對方的抗性。
+      </div>
+    </div>
   );
 }

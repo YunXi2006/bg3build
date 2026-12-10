@@ -114,7 +114,7 @@ function SimTabs({ ch, build }: { ch: DerivedCharacter; build: ReturnType<typeof
         <DprPanel ch={ch} build={build} />
       </div>
       <div className={tab === 'taken' ? '' : 'hidden'}>
-        <DamageTakenPanel ch={ch} />
+        <DamageTakenPanel ch={ch} elixirId={build.equipment?.elixir} />
       </div>
     </div>
   );
