@@ -109,7 +109,7 @@ export default function DamageTakenPanel({ ch, build }: { ch: DerivedCharacter; 
     };
     let spellResist = false;
     if (!bare) {
-      if (rage && c.rage) add(bear && c.wildheart ? DAMAGE_TYPES.filter((t) => t !== '心靈') : PHYSICAL);
+      if (rage && c.rage) add(c.bearHeart || (bear && c.wildheart) ? DAMAGE_TYPES.filter((t) => t !== '心靈') : PHYSICAL);
     }
     // 形態自帶抗性（元素執政官：非魔法物理抗性、元素抗性與免疫）常駐
     if (wildForm) {
@@ -163,6 +163,7 @@ export default function DamageTakenPanel({ ch, build }: { ch: DerivedCharacter; 
       weaponResist: wildStats ? false : c.weaponResist,
       critImmune: wildStats ? false : c.critImmune,
       displacement: !wildStats && !bare && displace && c.displacement,
+      multiattackDefence: !wildStats && c.multiattackDefence,
       evasion: c.evasion,
       reaction: bare ? 'none' : effReaction,
       deflectAvg: c.deflectAvg ?? 0,
@@ -218,7 +219,7 @@ export default function DamageTakenPanel({ ch, build }: { ch: DerivedCharacter; 
     }
     if (wildForm) parts.push(`荒野形態：${wildForm.name}`);
     if (effReaction !== 'none') parts.push(REACTION_NAMES[effReaction]);
-    if (rage && c.rage) parts.push(bear && c.wildheart ? '狂暴（蠻熊之心）' : '狂暴');
+    if (rage && c.rage) parts.push(c.bearHeart || (bear && c.wildheart) ? '狂暴（蠻熊之心）' : '狂暴');
     if (haste) parts.push('加速');
     if (faith) parts.push('虔誠護盾');
     if (blur) parts.push('朦朧術');

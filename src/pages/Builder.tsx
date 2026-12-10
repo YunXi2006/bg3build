@@ -17,7 +17,7 @@ import { ABILITY_NAMES, type AbilityKey } from '../types';
 import CharacterPanel from '../components/CharacterPanel';
 import DprPanel from '../components/DprPanel';
 import DamageTakenPanel from '../components/DamageTakenPanel';
-import SpellPicker from '../components/SpellPicker';
+import SpellPicker, { OptionBlock } from '../components/SpellPicker';
 
 const ABILITY_ORDER: AbilityKey[] = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
 
@@ -78,7 +78,7 @@ export default function Builder() {
         <div className="space-y-6">
           <OriginSection />
           <AbilitySection />
-          <LevelSection />
+          <LevelSection ch={ch} />
           <SkillSection ch={ch} />
           <EquipmentSection ch={ch} />
           <SpellPicker ch={ch} />
@@ -337,7 +337,9 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
   const profs = new Set(ch.armourProfs);
   const gear = resolveGear(eq);
   const genericArmour = !eq.body && eq.armourId ? ARMOUR_MAP[eq.armourId] : undefined;
-  const hasStyle = ch.features.some((f) => f.name === '戰鬥風格');
+  // 舊存檔：還沒在職業區選戰鬥風格時，保留裝備區的防禦風格勾選
+  const styleChoices = ch.passiveChoices.filter((c) => c.key.includes(':style'));
+  const hasStyle = ch.features.some((f) => f.name === '戰鬥風格') && !styleChoices.some((c) => c.selected.length > 0);
   const sel = 'rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-200';
   const bodyItems = ITEMS.filter((i) => i.slot === 'body');
   const main = eq.weapon ? ITEM_MAP[eq.weapon] : undefined;
@@ -463,7 +465,7 @@ function EquipmentSection({ ch }: { ch: DerivedCharacter }) {
               onChange={(e) => setEquipment({ defence: e.target.checked })}
               className="accent-amber-500"
             />
-            防禦戰鬥風格（+1）
+            防禦戰鬥風格（+1，舊設定；請改在職業區選戰鬥風格）
           </label>
         )}
         {!gear.armour && (
@@ -605,7 +607,7 @@ function SkillChips({
 }
 
 /* ---------- 等級時間軸 ---------- */
-function LevelSection() {
+function LevelSection({ ch }: { ch: DerivedCharacter }) {
   const { levels, addLevel, removeLastLevel } = useBuildStore();
 
   const existingClasses = [...new Set(levels.map((l) => l.classId))];
@@ -619,6 +621,15 @@ function LevelSection() {
           <LevelRow key={i} index={i} choice={lv} />
         ))}
       </div>
+
+      {ch.passiveChoices.length > 0 && (
+        <div className="mt-3 space-y-1.5">
+          <div className="text-sm text-zinc-400">職業選擇（戰鬥風格、自然探索者、戰技等；滑鼠移到選項上可看說明）</div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {ch.passiveChoices.map((c) => <OptionBlock key={c.key} choice={c} />)}
+          </div>
+        </div>
+      )}
 
       {levels.length > 0 && (
         <button

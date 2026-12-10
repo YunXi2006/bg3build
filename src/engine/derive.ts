@@ -1,6 +1,7 @@
 // 角色推導引擎：由 Build 選擇序列推導出角色的所有數值與已獲得能力
 
 import { weaponProficiencies } from './weaponProf';
+import { derivePassiveChoices } from './passiveChoices';
 import type { AbilityKey } from '../types';
 import { proficiencyBonus, ABILITY_NAMES } from '../types';
 import type { BuildState } from '../store/build';
@@ -74,6 +75,10 @@ export interface DerivedCharacter {
   armourProfs: ArmourProf[];
   /** 擅長的武器（weapons 的 id） */
   weaponProfs: string[];
+  /** 職業被動選擇（戰鬥風格、自然探索者、獵人的獵物、野獸之心、戰技…） */
+  passiveChoices: OptionChoiceState[];
+  /** 已選的職業被動（classPassives 的 id） */
+  passives: string[];
   speed: number;
   initiative: number;
   savingThrows: AbilityKey[];
@@ -254,6 +259,17 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     equipment: build.equipment,
   });
   const levelOf = (id: string) => classLevels.find((c) => c.classId === id)?.level ?? 0;
+  // ---- 職業被動選擇 ----
+  const passiveResult = derivePassiveChoices(classLevels, build.subclassChoices ?? {});
+  const passives = passiveResult.passives;
+  for (const c of passiveResult.choices) {
+    const title = c.label.replace(/：選.*$/, '');
+    if (c.selected.length < c.count) warnings.push(`${title}：還有 ${c.count - c.selected.length} 個未選（在職業區）。`);
+  }
+  // 防禦戰鬥風格：舊存檔用裝備區的勾選（還沒選戰鬥風格時才看）
+  const styleChosen = passiveResult.choices.some((c) => c.key.includes(':style') && c.selected.length > 0);
+  const hasStyleFeature = levelOf('fighter') >= 1 || levelOf('paladin') >= 2 || levelOf('ranger') >= 2;
+  const defenceStyle = passives.includes('fs-defence') || (!styleChosen && hasStyleFeature && !!build.equipment?.defence);
   const acResult = computeAc({
     mods,
     equipment: build.equipment ?? {},
@@ -262,7 +278,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     hasMonk: levelOf('monk') > 0,
     draconic,
     mediumArmourMaster: featIds.includes('medium-armour-master'),
-    hasFightingStyle: levelOf('fighter') >= 1 || levelOf('paladin') >= 2 || levelOf('ranger') >= 2,
+    defenceStyle,
   });
   const ac = acResult.ac;
   const acNote = acResult.note;
@@ -306,6 +322,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     mods,
     totalLevel > 0 ? proficiencyBonus(totalLevel) : 2,
     classOptions.invocations,
+    passives,
   );
   warnings.push(...skillResult.warnings);
 
@@ -344,6 +361,14 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     }
   }
 
+  for (const c of passiveResult.choices) {
+    const title = c.label.replace(/（.*$/, '');
+    const lvl = Number(c.key.match(/(\d+)$/)?.[1] ?? 0);
+    for (const id of c.selected) {
+      const o = c.options.find((x) => x.id === id);
+      if (o) features.push({ name: `${title}：${o.name}`, desc: o.desc, source: CLASS_MAP[c.classId]?.name ?? '', level: lvl });
+    }
+  }
   for (const id of classOptions.invocations) {
     const d = INVOCATIONS.find((x) => x.id === id)!;
     features.push({ name: `魔能祈喚：${d.name}`, desc: d.desc, source: '魔導士', level: d.level });
@@ -586,6 +611,8 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     acNote,
     armourProfs: [...armourProfs],
     weaponProfs: [...weaponProfs],
+    passiveChoices: passiveResult.choices,
+    passives,
     speed,
     // 警覺：先攻 +5
     initiative: mods.DEX + (featIds.includes('alert') ? 5 : 0) + sumItems(items, (i) => i.initiative),
@@ -630,6 +657,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
       savingThrows,
       equipment: build.equipment ?? {},
       subclassChoices: build.subclassChoices ?? {},
+      passives,
       castingMod: spellcasting.length ? Math.max(...spellcasting.map((s) => mods[s.ability])) : undefined,
     }),
     warnings,

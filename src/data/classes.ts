@@ -308,7 +308,7 @@ export const CLASSES: ClassDef[] = [
     subclassLevel: 3,
     subclassTitle: '遊俠守護者',
     subclasses: [
-      { id: 'hunter', name: '獵人', nameEn: 'Hunter', desc: '獵殺專家：巨像剋星、遊群破壞者等獵殺技巧。' },
+      { id: 'hunter', name: '獵人', nameEn: 'Hunter', desc: '獵殺專家：3 級選巨像屠夫、巨人殺手或滅族者，7 級選防禦戰術。' },
       { id: 'beast-master', name: '馴獸師', nameEn: 'Beast Master', desc: '與獸同行：召喚熊、渡鴉、蜘蛛等夥伴並肩作戰。' },
       { id: 'gloom-stalker', name: '幽域追獵者', nameEn: 'Gloom Stalker', desc: '黑暗中的伏擊者：首回合額外攻擊與先攻大幅強化。' },
       { id: 'swarmkeeper', name: '叢集牧者', nameEn: 'Swarmkeeper', desc: '蟲群共生：攻擊時由蜂群、水母或飛蛾追加效果。' },

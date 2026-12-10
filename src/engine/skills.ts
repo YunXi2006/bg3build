@@ -83,6 +83,7 @@ export function deriveSkills(
   mods: Record<AbilityKey, number>,
   profBonus: number,
   invocations: string[] = [],
+  passives: string[] = [],
 ): DerivedSkills {
   const choicesStore = build.subclassChoices ?? {};
   const warnings: string[] = [];
@@ -163,6 +164,11 @@ export function deriveSkills(
     add(prof, 'deception', { key: 'beguiling-influence', name: '誘導話術' });
     add(prof, 'persuasion', { key: 'beguiling-influence', name: '誘導話術' });
   }
+
+  // ---- 職業被動：城市追蹤者（巧手）、野獸面貌：狼（隱匿）、野獸面貌：老虎（求生） ----
+  if (passives.includes('ne-urban')) add(prof, 'sleight-of-hand', { key: 'ne-urban', name: '城市追蹤者' });
+  if (passives.includes('aspect-wolf')) add(prof, 'stealth', { key: 'aspect-wolf', name: '野獸面貌：狼' });
+  if (passives.includes('aspect-tiger')) add(prof, 'survival', { key: 'aspect-tiger', name: '野獸面貌：老虎' });
 
   // ---- 遊俠宿敵 ----
   const favouredEnemies: FavouredEnemyChoiceState[] = [];

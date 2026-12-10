@@ -55,6 +55,8 @@ export interface DefenderState {
   critImmune?: boolean;
   /** 移位斗篷：攻擊具劣勢，直到你受到傷害 */
   displacement?: boolean;
+  /** 多重攻擊防禦（獵人 7 級）：命中你之後，該敵人這回合的攻擊 −4 */
+  multiattackDefence?: boolean;
   /** 反射閃避（敏捷豁免） */
   evasion: boolean;
   reaction: ReactionId;
@@ -119,23 +121,27 @@ export function attackTaken(a: IncomingAttack, d: DefenderState): TakenResult {
     return { e: (pHit - pCrit) * hit + pCrit * crit, pHit, pCrit };
   };
 
-  // 移位斗篷：第 i 次攻擊時劣勢仍在的機率（前面的攻擊都沒造成傷害）
+  // 第一次被命中前後兩種狀態：移位斗篷（命中前劣勢）、多重攻擊防禦（命中後 −4）
+  // dispOn[i] = 第 i 次攻擊時還沒被命中過的機率
+  const staged = !!d.displacement || !!d.multiattackDefence;
+  const preAdv = (adv: AdvState) => (d.displacement ? combineAdv(adv, 'dis') : adv);
+  const postAc = d.multiattackDefence ? 4 : 0;
   const dispOn: number[] = [];
   {
-    let w = d.displacement ? 1 : 0;
-    const pDis = single(d.ac, combineAdv(a.adv, 'dis')).pHit;
+    let w = 1;
+    const pPre = single(d.ac, preAdv(a.adv)).pHit;
     for (let i = 0; i < n; i++) {
       dispOn.push(w);
-      w *= 1 - pDis;
+      w *= 1 - pPre;
     }
   }
-  /** 第 i 次攻擊（混合移位斗篷的兩種狀態） */
+  /** 第 i 次攻擊（混合命中前後兩種狀態） */
   const at = (i: number, ac: number, extraReduce = 0, halve = false, forceDis = false) => {
     const adv = forceDis ? combineAdv(a.adv, 'dis') : a.adv;
+    if (!staged) return single(ac, adv, extraReduce, halve);
     const w = dispOn[i] ?? 0;
-    const off = single(ac, adv, extraReduce, halve);
-    if (w === 0) return off;
-    const on = single(ac, combineAdv(adv, 'dis'), extraReduce, halve);
+    const on = single(ac, preAdv(adv), extraReduce, halve);
+    const off = single(ac + postAc, adv, extraReduce, halve);
     return { e: w * on.e + (1 - w) * off.e, pHit: w * on.pHit + (1 - w) * off.pHit, pCrit: w * on.pCrit + (1 - w) * off.pCrit };
   };
 
@@ -197,6 +203,7 @@ export function attackTaken(a: IncomingAttack, d: DefenderState): TakenResult {
   }
   if (d.allReduction) notes.push(`所有傷害每擊 −${d.allReduction}`);
   if (d.critImmune) notes.push('不會被致命一擊');
+  if (d.multiattackDefence && n > 1) notes.push('多重攻擊防禦：命中你之後的攻擊 −4');
   if (d.displacement && n > 0) {
     notes.push(`移位斗篷：攻擊具劣勢直到你受傷（平均約前 ${fmtN(dispOn.reduce((x, y) => x + y, 0))} 次攻擊）`);
   }

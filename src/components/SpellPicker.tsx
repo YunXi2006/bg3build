@@ -430,7 +430,7 @@ function GrantBlocks({ groups, choices, lands, options }: GrantProps) {
 }
 
 /** 魔能祈喚／超魔：非法術的多選項目 */
-function OptionBlock({ choice }: { choice: OptionChoiceState }) {
+export function OptionBlock({ choice }: { choice: OptionChoiceState }) {
   const setChoice = useBuildStore((s) => s.setChoice);
   const full = choice.selected.length >= choice.count;
   const toggle = (id: string) =>

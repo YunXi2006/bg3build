@@ -74,8 +74,12 @@ export interface DefenceInfo {
     /** 劍歌的 AC 加值 */
     bladesongAc?: number;
     rage: boolean;
-    /** 荒蠻之心（可選蠻熊之心） */
+    /** 荒蠻之心但還沒選野獸之心（承傷面板讓使用者自己開蠻熊之心） */
     wildheart: boolean;
+    /** 野獸之心選了蠻熊之心：狂暴時心靈以外全抗 */
+    bearHeart: boolean;
+    /** 多重攻擊防禦（獵人防禦戰術） */
+    multiattackDefence: boolean;
     uncannyDodge: boolean;
     defensiveDuellist: boolean;
     wardingFlare: boolean;
@@ -108,6 +112,8 @@ export interface DefenceInput {
   savingThrows: AbilityKey[];
   equipment: Equipment;
   subclassChoices: Record<string, string[]>;
+  /** 職業被動選擇（classPassives 的 id） */
+  passives?: string[];
   /** 施法關鍵屬性調整值（多個施法職業取最高） */
   castingMod?: number;
 }
@@ -127,6 +133,7 @@ const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 export function deriveDefence(input: DefenceInput): DefenceInfo {
   const { classLevels, raceId, subraceId, featIds, mods, profBonus, equipment: eq } = input;
+  const passives = input.passives ?? [];
   const lv = (id: string) => classLevels.find((c) => c.classId === id)?.level ?? 0;
   const sub = (id: string, subId: string, min = 1) =>
     classLevels.some((c) => c.classId === id && c.subclassId === subId && c.level >= min);
@@ -177,12 +184,15 @@ export function deriveDefence(input: DefenceInput): DefenceInfo {
 
   // ---- 野蠻人 ----
   const barb = lv('barbarian');
+  const bearHeart = passives.includes('heart-bear');
+  const heartUnknown = sub('barbarian', 'wildheart', 3) && !passives.some((p) => p.startsWith('heart-'));
   if (barb >= 1) {
     const bear = '若野獸之心選蠻熊之心，狂暴時改為心靈以外全部傷害抗性';
-    resistances.push({
-      types: PHYSICAL, source: '狂暴', cond: 'rage',
-      note: sub('barbarian', 'wildheart', 3) ? bear : undefined,
-    });
+    resistances.push(
+      bearHeart
+        ? { types: DAMAGE_TYPES.filter((t) => t !== '心靈'), source: '狂暴（蠻熊之心）', cond: 'rage' }
+        : { types: PHYSICAL, source: '狂暴', cond: 'rage', note: heartUnknown ? bear : undefined },
+    );
     addCondAdv(['STR'], '狂暴', 'rage');
   }
   if (barb >= 2) addAdv(['DEX'], '危機感知');
@@ -254,6 +264,15 @@ export function deriveDefence(input: DefenceInput): DefenceInfo {
   }
 
   // ---- 術士 ----
+  // 遊俠自然探索者：廢墟漂泊者（寒冷、火焰、毒素抗性）；獵人防禦戰術
+  const wander: [string, DamageType][] = [['ne-cold', '寒冷'], ['ne-fire', '火焰'], ['ne-poison', '毒素']];
+  for (const [id, t] of wander) if (passives.includes(id)) resistances.push({ types: [t], source: '廢墟漂泊者' });
+  if (passives.includes('tac-steel')) traits.push({ kind: 'save', name: '鋼鐵意志', text: '對恐慌的豁免檢定具優勢。' });
+  if (passives.includes('tac-escape')) traits.push({ kind: 'other', name: '衝出重圍', text: '對你的藉機攻擊具劣勢。' });
+  if (passives.includes('tac-multiattack')) {
+    traits.push({ kind: 'other', name: '多重攻擊防禦', text: '敵人攻擊命中你之後，它這回合之後的攻擊擲骰 −4（承受傷害面板已計入）。' });
+  }
+  if (passives.includes('heart-eagle')) traits.push({ kind: 'other', name: '飛鷹之心', text: '狂暴時，對你的藉機攻擊具劣勢。' });
   if (sub('sorcerer', 'storm', 6)) resistances.push({ types: ['閃電', '雷鳴'], source: '風暴之心' });
   if (sub('sorcerer', 'draconic', 6)) {
     const anc = DRACONIC_ANCESTRIES.find((a) => a.id === input.subclassChoices['sorcerer:ancestry']?.[0]);
@@ -393,7 +412,9 @@ export function deriveDefence(input: DefenceInput): DefenceInfo {
     deflectAvg: monk >= 3 ? 5.5 + mods.DEX + monk : undefined,
     bladesongAc: sub('wizard', 'bladesinging', 2) ? (wizard >= 9 ? 4 : wizard >= 5 ? 3 : 2) : undefined,
     rage: barb >= 1,
-    wildheart: sub('barbarian', 'wildheart', 3),
+    wildheart: heartUnknown,
+    bearHeart,
+    multiattackDefence: passives.includes('tac-multiattack'),
     uncannyDodge: rogue >= 5,
     defensiveDuellist: feat('defensive-duellist'),
     wardingFlare: sub('cleric', 'light', 1),

@@ -92,8 +92,8 @@ export interface AcInput {
   hasMonk: boolean;
   draconic: boolean;
   mediumArmourMaster: boolean;
-  /** 有「戰鬥風格」特性（戰士、聖武士、遊俠） */
-  hasFightingStyle: boolean;
+  /** 戰鬥風格選了防禦（著甲時 AC +1） */
+  defenceStyle: boolean;
 }
 
 export interface AcResult {
@@ -126,7 +126,7 @@ export function computeAc(input: AcInput): AcResult {
     if (!armour.anyone && !profs.has(armour.type)) {
       warnings.push(`未擅長${armour.type === 'light' ? '輕甲' : armour.type === 'medium' ? '中甲' : '重甲'}：攻擊擲骰、力量與敏捷檢定具劣勢，且無法施法。`);
     }
-    if (input.hasFightingStyle && eq.defence) {
+    if (input.defenceStyle) {
       ac += 1;
       note += ' + 防禦風格 1';
     }

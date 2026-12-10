@@ -45,7 +45,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [condOn, setCondOn] = useState<Record<string, boolean>>({});
   const [useSpellmight, setUseSpellmight] = useState(false);
   const [weaponBonus, setWeaponBonus] = useState(0);
-  const [style, setStyle] = useState<FightingStyle>('none');
+  // 戰鬥風格：建構器職業區選的（可同時有多種，如勇士 10 級），各自依條件套用
+  const styleSet = useMemo(() => new Set(ch.passives.filter((x) => x.startsWith('fs-')).map((x) => x.slice(3))), [ch.passives]);
+  const hasStyle = (x: FightingStyle) => styleSet.has(x);
+  const styleNames = (['archery', 'duelling', 'gwf', 'twf'] as FightingStyle[]).filter(hasStyle).map((x) => STYLE_LABEL[x]);
   const [useRage, setUseRage] = useState(false);
   const [usePowerAttack, setUsePowerAttack] = useState(false); // GWM / 神射手
   const [buffId, setBuffId] = useState('');
@@ -68,6 +71,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [flourish, setFlourish] = useState(false);
   const [hexCurse, setHexCurse] = useState(false);
   const [colossus, setColossus] = useState(false);
+  const [horde, setHorde] = useState(false);
+  const [tiger, setTiger] = useState(false);
   const [symbiotic, setSymbiotic] = useState(false);
   const [cleaver, setCleaver] = useState(false);
   const [dreadAmbush, setDreadAmbush] = useState(false);
@@ -131,6 +136,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     return {
       // 叢集牧者：每回合第一次命中 +1d6（遊俠 11 級壯大叢集 1d8；遊戲 LevelMapValue GatheredSwarm）
       swarmDice: sub('ranger', 'swarmkeeper', 3) ? (ranger!.level >= 11 ? '1d8' : '1d6') : '',
+      // 蜂聚叢集的種類決定傷害類型（遊戲 Interrupt_GatheredSwarm_*_Attack）
+      swarmKind: ch.passives.includes('swarm-bee') ? '蜜蜂軍團，穿刺'
+        : ch.passives.includes('swarm-jellyfish') ? '水母雲，閃電'
+          : ch.passives.includes('swarm-moth') ? '飛蛾疾風，心靈' : '',
       assassin: sub('rogue', 'assassin', 3),
       // 戰鬥大師卓越骰子 d8（戰士 10 級 d10），4 顆、7 級 5 顆；戰技專家專長 +1 顆（只有專長時 d6）
       supDie: battleMaster ? (fighter!.level >= 10 ? '1d10' : '1d8') : martialAdept ? '1d6' : '',
@@ -148,7 +157,12 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       hexbladeCurse: warlock?.subclassId === 'hexblade',
       // 棄誓者 7 級仇恨靈光：近戰武器傷害 + 魅力調整值（至少 1）
       auraOfHate: sub('paladin', 'oathbreaker', 7),
-      colossusOk: sub('ranger', 'hunter', 3),
+      // 獵人的獵物（3 級三選一）
+      colossusOk: sub('ranger', 'hunter', 3) && ch.passives.includes('prey-colossus'),
+      hordeBreaker: sub('ranger', 'hunter', 3) && ch.passives.includes('prey-horde'),
+      giantKiller: sub('ranger', 'hunter', 3) && ch.passives.includes('prey-giant'),
+      // 野獸面貌：老虎（對流血或中毒的目標，攻擊擲骰 + 力量調整值）
+      tigerAspect: ch.passives.includes('aspect-tiger'),
       symbioticOk: sub('druid', 'spores', 2),
       cleaverOk: sub('barbarian', 'giant', 6),
       dreadAmbusher: sub('ranger', 'gloom-stalker', 3),
@@ -161,6 +175,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       // 奧法騎士 7 級戰鬥魔法：以動作施放戲法後，附贈行動武器攻擊
       warMagic: sub('fighter', 'eldritch-knight', 7),
       battleMaster,
+      // 精準攻擊、反擊要在戰技中選到
+      precisionOk: battleMaster && ch.passives.includes('man-precision'),
+      riposteOk: battleMaster && ch.passives.includes('man-riposte'),
       bhaalistArmour: build.equipment?.body === 'bhaalist-armour',
       attacks,
       sneakDice,
@@ -332,7 +349,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     // 動作如潮：多一個動作，攻擊次數加倍；懼怖伏兵：戰鬥第一回合多攻擊一次
     const surge = actionSurge && detect.actionSurge && !fangs;
     const dread = dreadAmbush && detect.dreadAmbusher && !fangs;
-    const attacks = baseAttacks * (surge ? 2 : 1) + (dread ? 1 : 0);
+    // 滅族者：以動作攻擊（觸發額外攻擊），再對 1.5 公尺內的另一個生物免費攻擊一次（每回合一次）
+    const hordeOn = horde && detect.hordeBreaker && !fangs && !unarmed;
+    const attacks = baseAttacks * (surge ? 2 : 1) + (dread ? 1 : 0) + (hordeOn ? 1 : 0);
     const abilityMod = chaWeapon
       ? ch.mods.CHA
       : weapon.ability === 'STR' ? ch.mods.STR
@@ -347,7 +366,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     let flat = abilityMod + effBonus;
     if (useRage && detect.hasBarb && !weapon.ranged) flat += detect.rageBonus;
     // 對決：單手持一把武器；雙持時不適用
-    if (style === 'duelling' && !weapon.ranged && !weapon.twoHanded && !useOffhand) flat += 2;
+    if (hasStyle('duelling') && !weapon.ranged && !weapon.twoHanded && !useOffhand) flat += 2;
     // 咒劍詛咒（遊戲 HexbladesCurse）：對被詛咒的目標傷害 + 擅長加值、致命一擊所需點數 −1
     const curse = hexCurse && detect.hexbladeCurse;
     if (curse) flat += ch.profBonus;
@@ -357,7 +376,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
     // 未擅長：攻擊擲骰不加擅長加值
     let atkBonus = abilityMod + (proficient ? ch.profBonus : 0) + effBonus + ch.itemAttackBonus;
-    if (style === 'archery' && weapon.ranged) atkBonus += 2;
+    const tigerOn = tiger && detect.tigerAspect;
+    if (tigerOn) atkBonus += ch.mods.STR;
+    if (hasStyle('archery') && weapon.ranged) atkBonus += 2;
 
     // 裝備：致命一擊範圍、附加傷害、條件傷害
     const gearFx = gearAttackEffects(wornItems, equipSel?.item, {
@@ -437,7 +458,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       const offMod = offWeapon.ability === 'STR' ? ch.mods.STR
         : offWeapon.ability === 'DEX' ? ch.mods.DEX : Math.max(ch.mods.STR, ch.mods.DEX);
       // 副手攻擊不加屬性調整值（負值照扣），雙武器戰鬥風格才加
-      let oFlat = offhandBonus + (style === 'twf' ? offMod : Math.min(0, offMod)) + offGear.flat;
+      let oFlat = offhandBonus + (hasStyle('twf') ? offMod : Math.min(0, offMod)) + offGear.flat;
       if (useRage && detect.hasBarb) oFlat += detect.rageBonus;
       if (curse) oFlat += ch.profBonus;
       if (hate) oFlat += Math.max(1, ch.mods.CHA);
@@ -487,7 +508,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       return {
         attackBonus: atkBonus - (power ? 5 : 0), weaponDice: dice, flatBonus: flat + prepFlat + pw,
         perHitDice: a.damage === 'half' ? '' : perHit.join('+'),
-        rerollLow: style === 'gwf' && !!weapon.twoHanded && !weapon.ranged,
+        rerollLow: hasStyle('gwf') && !!weapon.twoHanded && !weapon.ranged,
         critOnlyDamage: a.damage === 'half' ? 0 : gearFx.critOnly,
         damageMult: (a.damage === 'half' ? 0.5 : 1) * mainMult,
         count,
@@ -500,10 +521,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     const effBonusAttacks =
       (useOffhand && !offhand) || (bonusMode === -2 && !polearm) || (bonusMode === -4 && !bAct) ? 0 : bonusAttacks;
     // 精準攻擊：攻擊前用卓越骰子加命中
-    const precCount = detect.battleMaster && !unarmed ? Math.min(precision, attacks) : 0;
+    const precCount = detect.precisionOk && !unarmed ? Math.min(precision, attacks) : 0;
     // 反應攻擊（藉機攻擊等）：近戰；反擊再加卓越骰子
     const reactOn = reaction && !weapon.ranged && !(smiteActive && smiteMode !== 'every');
-    const ripo = reactOn && riposte && detect.battleMaster && !unarmed;
+    const ripo = reactOn && riposte && detect.riposteOk && !unarmed;
     const spellSmite =
       smiteSpellActive && smiteSpellDef
         ? smiteSpellDice(smiteSpellDef, SPELL_MAP[smiteSpellDef.spellId].level, effSmiteSpellSlot)
@@ -518,7 +539,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         attacks: mainAttacks,
         bonusAttacks: effBonusAttacks,
         weaponDice: dice,
-        rerollLow: style === 'gwf' && !!weapon.twoHanded && !weapon.ranged,
+        rerollLow: hasStyle('gwf') && !!weapon.twoHanded && !weapon.ranged,
         savage,
         flatBonus: flat + prepFlat + (power ? 10 : 0),
         perHitDice: perHit.join('+'),
@@ -574,7 +595,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       offhand, offhandProblem, effBonusAttacks, polearm, polearmOk, gwmBonus, precCount, reactOn, ripo,
       wAct, bAct, brace, prep, prepFlat, mainAttacks,
     };
-  }, [mainAction, bonusAction, braceAct, prepareAct, braceOn, prepareOn, cleaveTargets, proficient, bonusMode, precision, reaction, riposte, offWeapon, useOffhand, offhandBonus, sneakOn, assassinate, manoeuvres, actionSurge, flourish, hexCurse, colossus, symbiotic, cleaver, dreadAmbush, arcaneShot, murderAura, wornItems, equipSel, condOn, honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
+  }, [horde, tiger, mainAction, bonusAction, braceAct, prepareAct, braceOn, prepareOn, cleaveTargets, proficient, bonusMode, precision, reaction, riposte, offWeapon, useOffhand, offhandBonus, sneakOn, assassinate, manoeuvres, actionSurge, flourish, hexCurse, colossus, symbiotic, cleaver, dreadAmbush, arcaneShot, murderAura, wornItems, equipSel, condOn, honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, styleSet, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
   /* ---------- 荒野形態 DPR ---------- */
   const wildInfo = useMemo(() => wildShapeInfo(ch), [ch]);
@@ -589,7 +610,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       profBonus: ch.profBonus,
       martialExtraAttack: detect.attacks >= 2,
       tavernBrawler: detect.hasTavernBrawler,
-      duelling: style === 'duelling',
+      duelling: hasStyle('duelling'),
     });
     // 兇蠻打手、半獸人兇蠻打擊只對持武器的元素執政官有效（bg3.wiki）；勇士的精通致命一擊有效
     const savage = detect.hasSavage && atk.isWeapon;
@@ -602,7 +623,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         attacks: atk.attacks,
         bonusAttacks: 0,
         weaponDice: atk.weaponDice,
-        rerollLow: style === 'gwf' && wildForm.id === 'myrmidon-water',
+        rerollLow: hasStyle('gwf') && wildForm.id === 'myrmidon-water',
         savage,
         flatBonus: atk.flatBonus,
         perHitDice: atk.perHitDice,
@@ -610,7 +631,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         extraCritDies: atk.isWeapon && build.raceId === 'half-orc' ? 1 : 0,
       });
     return { form: wildForm, stats, atk, savage, calc, result: calc(targetAC) };
-  }, [wildInfo, wildForm, build.equipment?.elixir, build.raceId, ch.profBonus, detect, style, adv, targetAC]);
+  }, [wildInfo, wildForm, build.equipment?.elixir, build.raceId, ch.profBonus, detect, styleSet, adv, targetAC]);
   const effMode: Mode = mode === 'wild' && !wildResult ? 'weapon' : mode;
 
   /* ---------- 法術 DPR ---------- */
@@ -828,7 +849,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       if (wildResult.stats.elixirNote) parts.push(wildResult.stats.elixirNote);
     } else if (effMode === 'weapon' && weapon) {
       parts.push(`${weapon.name}${effBonus ? ` +${effBonus}` : ''}`);
-      if (style !== 'none') parts.push(STYLE_LABEL[style]);
+      parts.push(...styleNames);
       if (bonusMode === -2) parts.push('長柄致命一擊！');
       else if (bonusMode === -3) parts.push('巨武器大師附贈攻擊');
       else if (bonusAttacks && !useOffhand) parts.push(bonusAttacks === 2 ? '疾風連擊' : bonusAttacks > 2 ? `附贈攻擊 ×${bonusAttacks}` : '附贈攻擊');
@@ -837,6 +858,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       if (weaponResult?.bAct) parts.push(weaponResult.bAct.name);
       if (weaponResult?.brace !== undefined) parts.push('備戰');
       if (weaponResult?.prep) parts.push('準備');
+      if (horde && detect.hordeBreaker) parts.push('滅族者');
+      if (tiger && detect.tigerAspect) parts.push('野獸面貌：老虎');
       if (weaponResult?.reactOn) parts.push(weaponResult.ripo ? '反擊' : '反應攻擊');
       if (weaponResult?.manifest) parts.push('具現');
       if (weaponResult && weaponResult.baseAttacks > detect.attacks && detect.attacks >= 2) parts.push('三次攻擊');
@@ -964,13 +987,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
                 {[0, 1, 2, 3].map((n) => <option key={n} value={n}>+{n} 武器</option>)}
               </select>
             )}
-            <select value={style} onChange={(e) => setStyle(e.target.value as FightingStyle)} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
-              <option value="none">無戰鬥風格</option>
-              <option value="archery">箭術（遠端 +2 命中）</option>
-              <option value="duelling">對決（單手 +2 傷害）</option>
-              <option value="gwf">巨武器戰鬥（雙手重擲 1、2）</option>
-              <option value="twf">雙武器戰鬥（副手攻擊加屬性調整值）</option>
-            </select>
+            <span className="self-center text-zinc-400" title="在建構器「等級升級」的職業選擇設定；各風格依武器條件自動套用">
+              {styleNames.length ? `戰鬥風格：${styleNames.join('、')}` : '無戰鬥風格'}
+            </span>
             <select value={bonusMode < 0 ? bonusMode : bonusAttacks} onChange={(e) => setBonusAttacks(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
               <option value={0}>無附贈行動攻擊</option>
               <option value={1}>附贈行動攻擊 ×1</option>
@@ -1006,7 +1025,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
                 <div className="text-red-300">{weaponResult.offhandProblem}副手攻擊不計入。</div>
               ) : (
                 <div className="text-zinc-500">
-                  副手攻擊用附贈行動；{style === 'twf' ? '雙武器戰鬥：傷害加屬性調整值' : '沒有雙武器戰鬥風格時傷害不加屬性調整值'}
+                  副手攻擊用附贈行動；{hasStyle('twf') ? '雙武器戰鬥：傷害加屬性調整值' : '沒有雙武器戰鬥風格時傷害不加屬性調整值'}
                   {!detect.dualWielder && '；沒有雙持客專長只能雙持輕型武器'}
                 </div>
               )}
@@ -1062,8 +1081,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             adv={adv}
             profBonus={ch.profBonus}
             cha={ch.mods.CHA}
-            s={{ sneakOn, assassinate, manoeuvres, actionSurge, flourish, hexCurse, colossus, symbiotic, cleaver, dreadAmbush, arcaneShot, murderAura, precision, riposte }}
-            set={{ setSneakOn, setAssassinate, setManoeuvres, setActionSurge, setFlourish, setHexCurse, setColossus, setSymbiotic, setCleaver, setDreadAmbush, setArcaneShot, setMurderAura, setPrecision, setRiposte }}
+            s={{ sneakOn, assassinate, manoeuvres, actionSurge, flourish, hexCurse, colossus, symbiotic, cleaver, dreadAmbush, arcaneShot, murderAura, precision, riposte, horde, tiger }}
+            set={{ setSneakOn, setAssassinate, setManoeuvres, setActionSurge, setFlourish, setHexCurse, setColossus, setSymbiotic, setCleaver, setDreadAmbush, setArcaneShot, setMurderAura, setPrecision, setRiposte, setHorde, setTiger }}
             reactionOn={reaction}
           />
           <div className="flex flex-wrap gap-3">
@@ -1073,7 +1092,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             <Toggle
               checked={reaction}
               onChange={setReaction}
-              label="每輪一次反應攻擊（藉機攻擊、哨兵等，假設每輪都觸發）"
+              label={`每輪一次反應攻擊（藉機攻擊、哨兵${detect.giantKiller ? '、巨人殺手' : ''}等，假設每輪都觸發）`}
               disabled={!!weapon?.ranged || (smiteActive && smiteMode !== 'every')}
             />
             {hasFangs && (
@@ -1425,7 +1444,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       )}
 
       {effMode === 'wild' && wildResult && (
-        <WildShapeSection r={wildResult} forms={wildForms} onForm={setWildFormId} style={style} onStyle={setStyle} />
+        <WildShapeSection r={wildResult} forms={wildForms} onForm={setWildFormId} styles={styleSet} />
       )}
 
       {/* 結果 */}
@@ -1563,12 +1582,11 @@ function Toggle({ checked, onChange, label, disabled }: {
   );
 }
 
-function WildShapeSection({ r, forms, onForm, style, onStyle }: {
+function WildShapeSection({ r, forms, onForm, styles }: {
   r: { form: WildShapeForm; stats: FormStats; atk: FormAttack; savage: boolean };
   forms: WildShapeForm[];
   onForm: (id: string) => void;
-  style: FightingStyle;
-  onStyle: (s: FightingStyle) => void;
+  styles: Set<string>;
 }) {
   const { form, stats, atk } = r;
   const a = form.attack;
@@ -1578,7 +1596,7 @@ function WildShapeSection({ r, forms, onForm, style, onStyle }: {
     a.flat ? String(a.flat) : '',
   ].filter(Boolean).join('+');
   const flat = atk.abilityMod + (a.weapon?.bonus ?? 0);
-  const styleOk = atk.isWeapon && (style === 'none' || (form.id === 'myrmidon-water' ? style === 'gwf' : style === 'duelling'));
+  const formStyle = !atk.isWeapon ? undefined : form.id === 'myrmidon-water' ? (styles.has('gwf') ? '巨武器戰鬥（重擲 1、2）' : undefined) : styles.has('duelling') ? '對決（+2 傷害）' : undefined;
   return (
     <div className="space-y-2 text-xs">
       <div className="flex flex-wrap gap-2">
@@ -1590,12 +1608,7 @@ function WildShapeSection({ r, forms, onForm, style, onStyle }: {
           ))}
         </select>
         {atk.isWeapon && (
-          <select value={styleOk ? style : 'none'} onChange={(e) => onStyle(e.target.value as FightingStyle)} className={sel}>
-            <option value="none">無戰鬥風格</option>
-            {form.id === 'myrmidon-water'
-              ? <option value="gwf">巨武器戰鬥（重擲 1、2）</option>
-              : <option value="duelling">對決（+2 傷害）</option>}
-          </select>
+          <span className="self-center text-zinc-400">{formStyle ? `戰鬥風格：${formStyle}` : '無適用的戰鬥風格'}</span>
         )}
       </div>
       <div className="grid grid-cols-5 gap-1 text-center">
@@ -1649,7 +1662,7 @@ function WildShapeSection({ r, forms, onForm, style, onStyle }: {
 type FeatureState = {
   sneakOn: boolean; assassinate: boolean; manoeuvres: number; actionSurge: boolean; flourish: boolean;
   hexCurse: boolean; colossus: boolean; symbiotic: boolean; cleaver: boolean; dreadAmbush: boolean;
-  arcaneShot: boolean; murderAura: boolean; precision: number; riposte: boolean;
+  arcaneShot: boolean; murderAura: boolean; precision: number; riposte: boolean; horde: boolean; tiger: boolean;
 };
 type Setters = {
   setSneakOn: (v: boolean) => void; setAssassinate: (v: boolean) => void; setManoeuvres: (v: number) => void;
@@ -1657,6 +1670,7 @@ type Setters = {
   setColossus: (v: boolean) => void; setSymbiotic: (v: boolean) => void; setCleaver: (v: boolean) => void;
   setDreadAmbush: (v: boolean) => void; setArcaneShot: (v: boolean) => void; setMurderAura: (v: boolean) => void;
   setPrecision: (v: number) => void; setRiposte: (v: boolean) => void;
+  setHorde: (v: boolean) => void; setTiger: (v: boolean) => void;
 };
 
 /** 職業與子職業特性：開關與自動計入的說明 */
@@ -1665,7 +1679,8 @@ function ClassFeatureBox({ detect: d, r, weapon, unarmed, rage, adv, profBonus, 
     sneakDice: string; assassin: boolean; supDie: string; supCount: number; actionSurge: boolean; flourishDie: string;
     hexbladeCurse: boolean; colossusOk: boolean; symbioticOk: boolean; cleaverOk: boolean; dreadAmbusher: boolean;
     arcaneShotOk: boolean; bhaalistArmour: boolean; swarmDice: string; divineStrike: boolean; auraOfHate: boolean;
-    stalkersFlurry: boolean; battleMaster: boolean;
+    stalkersFlurry: boolean; battleMaster: boolean; precisionOk: boolean; riposteOk: boolean;
+    hordeBreaker: boolean; tigerAspect: boolean; swarmKind: string;
   };
   r: { attacks: number; sneakOk: boolean };
   weapon: WeaponDef;
@@ -1711,6 +1726,14 @@ function ClassFeatureBox({ detect: d, r, weapon, unarmed, rage, adv, profBonus, 
     toggles.push(<Toggle key="colossus" checked={s.colossus} onChange={set.setColossus} disabled={unarmed}
       label="巨像屠夫（目標生命值未滿：每回合一次 +1d8）" />);
   }
+  if (d.hordeBreaker) {
+    toggles.push(<Toggle key="horde" checked={s.horde} onChange={set.setHorde} disabled={unarmed}
+      label="滅族者（另一個敵人在 1.5 公尺內：每回合多攻擊一次）" />);
+  }
+  if (d.tigerAspect) {
+    toggles.push(<Toggle key="tiger" checked={s.tiger} onChange={set.setTiger}
+      label="野獸面貌：老虎（目標流血或中毒：命中 + 力量調整值）" />);
+  }
   if (d.symbioticOk) {
     toggles.push(<Toggle key="symb" checked={s.symbiotic} onChange={set.setSymbiotic}
       label="共生實體（每次命中 +1d6 黯蝕）" />);
@@ -1725,7 +1748,7 @@ function ClassFeatureBox({ detect: d, r, weapon, unarmed, rage, adv, profBonus, 
       label="謀殺靈光（目標對穿刺易傷，穿刺武器傷害 ×2）" />);
   }
   const auto: string[] = [];
-  if (d.swarmDice) auto.push(`蜂聚叢集：每回合第一次命中 +${d.swarmDice}`);
+  if (d.swarmDice) auto.push(`蜂聚叢集${d.swarmKind ? `（${d.swarmKind}）` : '（未選種類）'}：每回合第一次命中 +${d.swarmDice}`);
   if (d.divineStrike && !unarmed) auto.push('神聖打擊：每回合第一次武器命中 +1d8');
   if (d.auraOfHate && !weapon.ranged && !unarmed) auto.push(`仇恨靈光：近戰武器傷害 +${Math.max(1, cha)}`);
   if (d.stalkersFlurry) auto.push('迅影連擊：攻擊未命中時再攻擊一次（每回合一次）');
@@ -1744,7 +1767,7 @@ function ClassFeatureBox({ detect: d, r, weapon, unarmed, rage, adv, profBonus, 
             ))}
           </select>
         )}
-        {d.battleMaster && (
+        {d.precisionOk && (
           <select value={s.precision} onChange={(e) => set.setPrecision(Number(e.target.value))}
             disabled={unarmed}
             className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200 disabled:opacity-40">
@@ -1754,7 +1777,7 @@ function ClassFeatureBox({ detect: d, r, weapon, unarmed, rage, adv, profBonus, 
             ))}
           </select>
         )}
-        {d.battleMaster && (
+        {d.riposteOk && (
           <Toggle checked={s.riposte} onChange={set.setRiposte} disabled={!reactionOn || unarmed || !!weapon.ranged}
             label={`反擊（反應攻擊 +${d.supDie}；要先開「反應攻擊」）`} />
         )}
