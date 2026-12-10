@@ -222,7 +222,6 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     bonusMode === -1 || bonusMode === -2 || bonusMode === -4 ? 1
       : bonusMode === -3 ? 0
         : detect.fastHands ? rawBonusAttacks : Math.min(rawBonusAttacks, 2);
-  const bonusActionUsed = bonusAttacks > 0 || bonusMode === -3;
   // 副手武器：輕型單手近戰武器；有雙持客則任何單手近戰武器
   const offhandOpts = useMemo(
     () => WEAPONS.filter((w) => !w.ranged && w.id !== 'unarmed' && !w.twoHanded && (detect.dualWielder || w.light)),
@@ -328,9 +327,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         ? '這個重擊法術只能用在近戰武器攻擊。'
         : buffDef && smiteSpellDef.concentration
           ? '專注增益與這個重擊法術都需要專注，同時只能維持一個，重擊法術不計入。'
-          : bonusActionUsed
-            ? '重擊法術要花附贈行動觸發，與附贈行動攻擊衝突，重擊法術不計入。'
-            : '';
+          : '';
   const smiteSpellActive = !!smiteSpellDef && !smiteSpellProblem;
 
   const hasFangs = 'fangs-of-the-fire-snake' in ch.spellStats;
@@ -649,7 +646,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   /* ---------- 法術 DPR ---------- */
   // 已選的傷害法術排前面，其次是可用法術表中的其他傷害法術
   const { pickedDamage, otherDamage } = useMemo(() => {
-    // 幽影之刃是召喚武器，DPR 在武器模式算
+    // 幽影之刃、重擊法術、轟鳴劍是武器攻擊，DPR 在武器模式算
     const isDamage = (s: SpellDef) => !!s.damage && s.damage.type !== '治療' && !s.weaponSpell;
     const pickedIds = new Set(Object.keys(ch.spellStats));
     const lists = ch.spellcasting.map((s) => s.listClassId);
@@ -728,6 +725,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       return { dc: sc?.dc ?? 8 + ch.profBonus, atk: sc?.attackBonus ?? ch.profBonus };
     };
     const { dc, atk } = statsOf(spell);
+    // 施法關鍵屬性調整值：職業施法者用其屬性；其他來源由 DC 反推（DC = 8 + 熟練 + 調整值 + 裝備加值）
+    const castingModOf = (s: SpellDef) => {
+      const sc = ch.spellcasting.find((c) => s.classes.includes(c.listClassId));
+      return sc ? ch.mods[sc.ability] : statsOf(s).dc - 8 - ch.profBonus;
+    };
     // 遊戲 AgonizingBlast：IsCharismaModifierPositive() 才加
     const agMod = agonizing ? Math.max(0, ch.mods.CHA) : 0;
     const wrathOn = useWrath && detect.destructiveWrath;
@@ -785,10 +787,11 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         saveDisadvantage: main && canHeighten && useHeightened,
         adeptTypes: ch.elementalAdept,
         targets: main && canTwin && useTwinned ? 2 : 1,
+        castingMod: s.addCastingMod ? castingModOf(s) : undefined,
         weapon: s.weaponDamage && weaponResult && weapon
           ? (() => {
               const w = weaponResult.calc(targetAC);
-              return { name: weapon.name, perAttack: w.perAttack, hitAvg: w.hitAvg ?? 0, ranged: !!weapon.ranged };
+              return { name: weapon.name, perAttack: w.perAttack, hitAvg: w.hitAvg ?? 0, pHit: w.pHit, ranged: !!weapon.ranged };
             })()
           : undefined,
       });
@@ -1231,8 +1234,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               <div className={smiteSpellProblem ? 'text-red-300' : 'text-zinc-500'}>
                 {smiteSpellProblem || (
                   <>
-                    {SPELL_MAP[smiteSpellDef.spellId]?.name}：每回合第一次命中 +{weaponResult.spellSmite}
-                    （附贈行動＋法術位），貢獻 <b className="text-zinc-300">{fmt1(weaponResult.result.smiteSpellDpr ?? 0)}</b>
+                    {SPELL_MAP[smiteSpellDef.spellId]?.name}：攻擊動作中 1 次改用重擊，命中 +{weaponResult.spellSmite}
+                    （取代一次攻擊，耗法術位；沒命中不加傷害），貢獻 <b className="text-zinc-300">{fmt1(weaponResult.result.smiteSpellDpr ?? 0)}</b>
                     {smiteSpellDef.note && `；${smiteSpellDef.note}`}
                   </>
                 )}

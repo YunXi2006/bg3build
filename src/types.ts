@@ -95,6 +95,10 @@ export interface SpellDamage {
   type: string;
   /** 每升一環額外增加的傷害骰（戲法不升環，改為 5／10 級角色等級時 +1 骰） */
   upcastDice?: string;
+  /** 每升幾環才加一次 upcastDice（靈體武器：每 2 環 +1d8），預設 1 */
+  upcastEvery?: number;
+  /** 混合類型時每種類型都加 upcastDice（焰擊術：火焰、光耀各 +1d6），預設只加第一種 */
+  upcastAll?: boolean;
 }
 
 export interface SpellDef {
@@ -121,14 +125,21 @@ export interface SpellDef {
   /** 分開攻擊的道數（如灼熱射線式的多道射線） */
   rays?: number;
   /** 命中與否都會觸發的豁免檢定傷害（豁免檢定成功則無傷；half = 成功減半） */
-  bonusSave?: { dice: string; type: string; save: AbilityKey; half?: boolean };
+  bonusSave?: { dice: string; type: string; save: AbilityKey; half?: boolean; upcastDice?: string };
+  /** 攻擊未命中仍造成一半傷害（梅爾夫強酸箭） */
+  missHalf?: boolean;
+  /** 命中後下回合再造成的傷害（同類型，隨升環每環 +upcastDice） */
+  hitDot?: string;
+  /** 傷害 + 施法關鍵屬性調整值（遊戲 SpellCastingAbilityModifier：靈體武器） */
+  addCastingMod?: boolean;
   /** 召喚武器的法術（幽影之刃）：以武器攻擊計算，DPR 在武器模式 */
   weaponSpell?: boolean;
   /**
    * 傷害含武器傷害的法術（遊戲 DealDamage(MainRangedWeapon／MainMeleeWeapon)）：
-   * attack = 另外擲武器攻擊，命中造成武器傷害（荊雹術）；save = 武器傷害併入豁免傷害、成功減半（召喚箭雨）
+   * attack = 另外擲武器攻擊，命中造成武器傷害（荊雹術）；save = 武器傷害併入豁免傷害、成功減半（召喚箭雨）；
+   * hitSave = 武器攻擊命中後目標才進行豁免（誘捕攻擊），法術傷害乘上命中率
    */
-  weaponDamage?: 'attack' | 'save';
+  weaponDamage?: 'attack' | 'save' | 'hitSave';
   /** 需要遠程武器 */
   weaponRanged?: boolean;
   /** 武僧 9 級「精通元素施法」後的傷害骰／道數 */

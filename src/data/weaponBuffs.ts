@@ -34,7 +34,7 @@ export const CONCENTRATION_BUFFS: ConcentrationBuff[] = [
   },
 ];
 
-/** 重擊法術：命中後花附贈行動＋法術位觸發，每回合一次 */
+/** 重擊法術：遊戲裡是一次武器攻擊（動作＋法術位，可取代額外攻擊中的一次），命中才有附加傷害 */
 export interface SmiteSpell {
   spellId: string;
   dice: string;

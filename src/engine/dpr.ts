@@ -285,11 +285,10 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
 
   // 重擊法術：第一次命中觸發，命中若為致命一擊則骰數加倍
   let smiteSpellDpr: number | undefined;
-  if (input.smiteSpellDice && totalAttacks > 0) {
-    const avg = diceAvg(parseDice(input.smiteSpellDice));
-    const pAnyHit = 1 - Math.pow(1 - pHit, totalAttacks);
-    const critShare = pHit > 0 ? pCrit / pHit : 0;
-    smiteSpellDpr = pAnyHit * avg * (1 + critShare);
+  // 重擊法術在遊戲裡是一次武器攻擊（取代攻擊動作的其中一次），只有這一擊命中才有附加傷害；致命一擊骰數加倍
+  if (input.smiteSpellDice && input.attacks > 0) {
+    const t = parseDice(input.smiteSpellDice);
+    smiteSpellDpr = pHit * diceAvg(t) + pCrit * diceOnlyAvg(t);
     dpr += smiteSpellDpr;
   }
 
@@ -332,7 +331,9 @@ export interface SpellDprInput {
   /** 元素導師：這些傷害類型的傷害骰最低算 2（遊戲 MinimumRollResult(Damage,2)） */
   adeptTypes?: string[];
   /** 武器模式目前的武器：每次攻擊期望傷害、命中平均傷害（含武器傷害的法術用） */
-  weapon?: { name: string; perAttack: number; hitAvg: number; ranged: boolean };
+  weapon?: { name: string; perAttack: number; hitAvg: number; pHit: number; ranged: boolean };
+  /** 施法關鍵屬性調整值（addCastingMod 的法術用） */
+  castingMod?: number;
 }
 
 export interface DamageTypeMod {
@@ -370,9 +371,10 @@ export function spellDpr(input: SpellDprInput): DprBreakdown | null {
     const pFail = saveFail(input.spellDC, input.targetSaveBonus, input.saveDisadvantage && spell.attack !== 'save');
     const half = !!spell.bonusSave.half;
     let terms = parseDice(spell.bonusSave.dice);
-    // 減半型爆炸也隨升環加骰（閃電箭：每環主傷與爆炸各 +1d8）
-    if (half && spell.damage?.upcastDice && input.slotLevel > spell.level) {
-      const up = parseDice(spell.damage.upcastDice);
+    // 爆炸也隨升環加骰：冰刃只加在爆炸（bonusSave.upcastDice）；閃電箭每環主傷與爆炸各 +1d8
+    const bUp = spell.bonusSave.upcastDice ?? (half ? spell.damage?.upcastDice : undefined);
+    if (bUp && input.slotLevel > spell.level) {
+      const up = parseDice(bUp);
       for (let i = 0; i < input.slotLevel - spell.level; i++) terms = [...terms, ...up];
     }
     const value = partValue(terms, spell.bonusSave.type, input.typeMod).avg;
@@ -387,6 +389,10 @@ export function spellDpr(input: SpellDprInput): DprBreakdown | null {
     const w = input.weapon;
     if (!w || (spell.weaponRanged && !w.ranged)) {
       result.note.push(`需要${spell.weaponRanged ? '遠程' : ''}武器：武器模式選${spell.weaponRanged ? '遠程' : ''}武器後才會計入武器傷害`);
+    } else if (spell.weaponDamage === 'hitSave') {
+      // 誘捕攻擊：武器攻擊命中後目標才豁免
+      result.dpr = result.dpr * w.pHit + w.perAttack;
+      result.note.push(`武器攻擊（${w.name}）期望 +${w.perAttack.toFixed(1)}；命中（${Math.round(w.pHit * 100)}%）後才進行豁免`);
     } else if (spell.weaponDamage === 'attack') {
       result.dpr += w.perAttack;
       result.note.push(`另擲一次武器攻擊（${w.name}），期望 +${w.perAttack.toFixed(1)}`);
@@ -437,11 +443,17 @@ function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
       ? baseTerms.map((t, i) => ({ terms: [t], type: types[i] }))
       : [{ terms: baseTerms, type: spell.damage.type }];
 
-  // 升環（加在第一種類型）
-  if (spell.level > 0 && input.slotLevel > spell.level && spell.damage.upcastDice) {
-    const up = parseDice(spell.damage.upcastDice);
-    const times = input.slotLevel - spell.level;
-    for (let i = 0; i < times; i++) parts[0] = { ...parts[0], terms: [...parts[0].terms, ...up] };
+  // 升環：預設加在第一種類型；upcastAll 每種類型都加；upcastEvery 每幾環加一次
+  const upTimes = spell.level > 0 && spell.damage.upcastDice
+    ? Math.floor(Math.max(0, input.slotLevel - spell.level) / (spell.damage.upcastEvery ?? 1))
+    : 0;
+  if (upTimes > 0) {
+    const up = parseDice(spell.damage.upcastDice!);
+    parts = parts.map((p, idx) =>
+      idx === 0 || spell.damage!.upcastAll
+        ? { ...p, terms: [...p.terms, ...Array.from({ length: upTimes }, () => up).flat()] }
+        : p,
+    );
   }
 
   // 戲法成長：5 級、10 級各 +1 倍骰
@@ -489,12 +501,28 @@ function baseSpellDpr(input: SpellDprInput): DprBreakdown | null {
     note.push(`元素親和：${tb.type}傷害 +${tb.amount}`);
   }
 
-  const extraFlat = input.flatBonus ?? 0;
+  const castMod = spell.addCastingMod ? input.castingMod ?? 0 : 0;
+  if (spell.addCastingMod) note.push(`傷害 + 施法關鍵屬性調整值（${castMod >= 0 ? '+' : ''}${castMod}）`);
+  const extraFlat = (input.flatBonus ?? 0) + castMod;
   if (spell.attack === 'melee' || spell.attack === 'ranged') {
     const { pHit, pCrit } = hitChances(input.spellAttackBonus, input.targetAC, input.adv, input.critRange ?? 20);
     const flat = (spell.id === 'eldritch-blast' ? input.agonizingMod : 0) + extraFlat;
     const hd = parseDice(input.hitDice ?? '');
-    const perAttack = pHit * (avg + flat + diceAvg(hd)) + pCrit * (diceOnly + diceOnlyAvg(hd));
+    let perAttack = pHit * (avg + flat + diceAvg(hd)) + pCrit * (diceOnly + diceOnlyAvg(hd));
+    // 梅爾夫強酸箭：未命中仍受一半傷害
+    if (spell.missHalf) {
+      const miss = (1 - pHit) * (avg + flat) * 0.5;
+      perAttack += miss;
+      note.push(`未命中仍受一半傷害（期望 +${miss.toFixed(1)}）`);
+    }
+    // 命中後下回合的持續傷害（隨升環加骰）
+    if (spell.hitDot) {
+      let dot = parseDice(spell.hitDot);
+      if (spell.damage.upcastDice) dot = [...dot, ...Array.from({ length: upTimes }, () => parseDice(spell.damage!.upcastDice!)).flat()];
+      const dv = partValue(dot, parts[0].type, input.typeMod).avg;
+      perAttack += pHit * dv;
+      note.push(`命中後下回合再受 ${dot.map((t) => `${t.count}d${t.faces}`).join('+')}（期望 +${(pHit * dv).toFixed(1)}）`);
+    }
     return { dpr: perAttack * multiHits, pHit, pCrit, perAttack, note };
   }
 
