@@ -140,6 +140,8 @@ export interface DprBreakdown {
   pHit: number;
   pCrit: number;
   perAttack: number;
+  /** 一般命中（非致命一擊）的平均傷害 */
+  hitAvg?: number;
   note: string[];
   /** 至聖斬每回合預期消耗的法術位數 */
   smiteSlots?: number;
@@ -291,7 +293,8 @@ export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
     dpr += smiteSpellDpr;
   }
 
-  return { dpr, pHit, pCrit, perAttack, note, smiteSlots, smiteDpr, smiteSpellDpr };
+  const hitAvg = wAvg + perHitAvg + mult * input.flatBonus;
+  return { dpr, pHit, pCrit, perAttack, hitAvg, note, smiteSlots, smiteDpr, smiteSpellDpr };
 }
 
 export interface SpellDprInput {
@@ -328,6 +331,8 @@ export interface SpellDprInput {
   hitDice?: string;
   /** 元素導師：這些傷害類型的傷害骰最低算 2（遊戲 MinimumRollResult(Damage,2)） */
   adeptTypes?: string[];
+  /** 武器模式目前的武器：每次攻擊期望傷害、命中平均傷害（含武器傷害的法術用） */
+  weapon?: { name: string; perAttack: number; hitAvg: number; ranged: boolean };
 }
 
 export interface DamageTypeMod {
@@ -376,6 +381,21 @@ export function spellDpr(input: SpellDprInput): DprBreakdown | null {
     result.note.push(
       `另有 ${spell.bonusSave.dice} ${spell.bonusSave.type} 爆炸（豁免檢定失敗率 ${Math.round(pFail * 100)}%${half ? '，成功減半' : ''}，期望 +${extra.toFixed(1)}）`,
     );
+  }
+  // 含武器傷害的法術：荊雹術另擲武器攻擊；召喚箭雨的武器傷害併入豁免傷害
+  if (spell.weaponDamage) {
+    const w = input.weapon;
+    if (!w || (spell.weaponRanged && !w.ranged)) {
+      result.note.push(`需要${spell.weaponRanged ? '遠程' : ''}武器：武器模式選${spell.weaponRanged ? '遠程' : ''}武器後才會計入武器傷害`);
+    } else if (spell.weaponDamage === 'attack') {
+      result.dpr += w.perAttack;
+      result.note.push(`另擲一次武器攻擊（${w.name}），期望 +${w.perAttack.toFixed(1)}`);
+    } else {
+      const pFail = saveFail(input.spellDC, input.targetSaveBonus, input.saveDisadvantage);
+      const extra = w.hitAvg * (pFail + (1 - pFail) * 0.5);
+      result.dpr += extra;
+      result.note.push(`武器傷害（${w.name}，平均 ${w.hitAvg.toFixed(1)}）併入，豁免成功減半，期望 +${extra.toFixed(1)}`);
+    }
   }
   if (input.saveDisadvantage) result.note.push('高強法術：目標第一次豁免檢定具劣勢');
   if (input.targets && input.targets > 1) {

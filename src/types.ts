@@ -124,6 +124,13 @@ export interface SpellDef {
   bonusSave?: { dice: string; type: string; save: AbilityKey; half?: boolean };
   /** 召喚武器的法術（幽影之刃）：以武器攻擊計算，DPR 在武器模式 */
   weaponSpell?: boolean;
+  /**
+   * 傷害含武器傷害的法術（遊戲 DealDamage(MainRangedWeapon／MainMeleeWeapon)）：
+   * attack = 另外擲武器攻擊，命中造成武器傷害（荊雹術）；save = 武器傷害併入豁免傷害、成功減半（召喚箭雨）
+   */
+  weaponDamage?: 'attack' | 'save';
+  /** 需要遠程武器 */
+  weaponRanged?: boolean;
   /** 武僧 9 級「精通元素施法」後的傷害骰／道數 */
   improved?: { dice?: string; rays?: number };
 }

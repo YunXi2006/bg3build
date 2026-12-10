@@ -4,6 +4,7 @@ import {
 } from 'recharts';
 import type { DerivedCharacter } from '../engine/derive';
 import type { BuildState } from '../store/build';
+import { diceAvg, parseDice } from '../engine/dice';
 import { weaponDpr, spellDpr, smiteDice, type AdvState, type SmiteMode, type DamageTypeMod } from '../engine/dpr';
 import { WEAPONS, WEAPON_MAP, type WeaponDef } from '../data/weapons';
 import { SPELL_MAP } from '../data/spells';
@@ -72,6 +73,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [hexCurse, setHexCurse] = useState(false);
   const [colossus, setColossus] = useState(false);
   const [horde, setHorde] = useState(false);
+  // 轟鳴劍：攻擊動作中的一次攻擊改用戲法（遊戲 Target_BoomingBlade，武器攻擊擲骰，可配合額外攻擊）
+  const [booming, setBooming] = useState<'off' | 'hit' | 'move'>('off');
+  const canBoom = !!ch.spellStats['booming-blade'];
   const [tiger, setTiger] = useState(false);
   const [symbiotic, setSymbiotic] = useState(false);
   const [cleaver, setCleaver] = useState(false);
@@ -517,6 +521,14 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     const wAct = mainAction && !!mainAction.ranged === !!weapon.ranged ? mainAction : undefined;
     // 武器動作用掉一個動作：少掉一次攻擊動作的攻擊次數（額外攻擊不適用）
     const mainAttacks = wAct ? Math.max(0, attacks - baseAttacks) : attacks;
+    // 轟鳴劍：角色 5 級起命中另加 1d8 雷鳴（11 級 2d8，遊戲 LevelMapValue BoomingBlade）；
+    // 目標之後移動再受 1d8／2d8／3d8（BoomingBlade_Walk，1／5／11 級），這部分不隨致命一擊加倍
+    const boomOn = booming !== 'off' && canBoom && !weapon.ranged && !unarmed && !fangs && proficient && mainAttacks > 0;
+    const boomDice = ch.totalLevel >= 11 ? '2d8' : ch.totalLevel >= 5 ? '1d8' : '';
+    const boomMove = ch.totalLevel >= 11 ? '3d8' : ch.totalLevel >= 5 ? '2d8' : '1d8';
+    if (boomOn && boomDice) partial.push({ count: 1, dice: boomDice });
+    const addBoom = (r: ReturnType<typeof weaponDpr>) =>
+      boomOn && booming === 'move' ? { ...r, dpr: r.dpr + r.pHit * diceAvg(parseDice(boomMove)) } : r;
     const bAct = bonusMode === -4 && bonusAction && !!bonusAction.ranged === !!weapon.ranged ? bonusAction : undefined;
     const effBonusAttacks =
       (useOffhand && !offhand) || (bonusMode === -2 && !polearm) || (bonusMode === -4 && !bAct) ? 0 : bonusAttacks;
@@ -531,7 +543,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         : undefined;
 
     const calcWith = (ac: number, power: boolean) =>
-      weaponDpr({
+      addBoom(weaponDpr({
         attackBonus: atkBonus - (power ? 5 : 0),
         targetAC: ac,
         adv: effAdv,
@@ -574,7 +586,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         critBonusAttack: gwmBonus,
         actionAttack: wAct ? actSpec(wAct, power, wAct.damage === 'half' ? cleaveTargets : 1) : undefined,
         brace,
-      });
+      }));
     const calc = (ac: number) => calcWith(ac, powerAttackOk);
 
     // −5/+10 是否划算：目前 AC 的差值，以及從低 AC 往上仍然划算的最高 AC。
@@ -593,9 +605,9 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       tavern, manifest, savage, sneakOk, lifedrinker, gearFx, critRange,
       baseAttacks, surge, dread, curse, hate, symb, cleave, colo, manCount, flour, arcShot, assassin, mainMult,
       offhand, offhandProblem, effBonusAttacks, polearm, polearmOk, gwmBonus, precCount, reactOn, ripo,
-      wAct, bAct, brace, prep, prepFlat, mainAttacks,
+      wAct, bAct, brace, prep, prepFlat, mainAttacks, boomOn, boomDice, boomMove,
     };
-  }, [horde, tiger, mainAction, bonusAction, braceAct, prepareAct, braceOn, prepareOn, cleaveTargets, proficient, bonusMode, precision, reaction, riposte, offWeapon, useOffhand, offhandBonus, sneakOn, assassinate, manoeuvres, actionSurge, flourish, hexCurse, colossus, symbiotic, cleaver, dreadAmbush, arcaneShot, murderAura, wornItems, equipSel, condOn, honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, styleSet, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
+  }, [booming, canBoom, horde, tiger, mainAction, bonusAction, braceAct, prepareAct, braceOn, prepareOn, cleaveTargets, proficient, bonusMode, precision, reaction, riposte, offWeapon, useOffhand, offhandBonus, sneakOn, assassinate, manoeuvres, actionSurge, flourish, hexCurse, colossus, symbiotic, cleaver, dreadAmbush, arcaneShot, murderAura, wornItems, equipSel, condOn, honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, styleSet, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
   /* ---------- 荒野形態 DPR ---------- */
   const wildInfo = useMemo(() => wildShapeInfo(ch), [ch]);
@@ -773,6 +785,12 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         saveDisadvantage: main && canHeighten && useHeightened,
         adeptTypes: ch.elementalAdept,
         targets: main && canTwin && useTwinned ? 2 : 1,
+        weapon: s.weaponDamage && weaponResult && weapon
+          ? (() => {
+              const w = weaponResult.calc(targetAC);
+              return { name: weapon.name, perAttack: w.perAttack, hitAvg: w.hitAvg ?? 0, ranged: !!weapon.ranged };
+            })()
+          : undefined,
       });
     };
 
@@ -803,7 +821,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
     const isSave = spell.attack === 'save';
     return { dc, atk, isSave, calc, result: calc(isSave ? saveBonus : targetAC, isSave) };
-  }, [useWarMagic, weaponResult, detect, spellGear, useSpellmight, spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, spellcaster, targetWet, useWrath, detect.destructiveWrath, canTwin, useTwinned, canHeighten, useHeightened, quickSpell, effQuickSlot]);
+  }, [weapon, useWarMagic, weaponResult, detect, spellGear, useSpellmight, spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, spellcaster, targetWet, useWrath, detect.destructiveWrath, canTwin, useTwinned, canHeighten, useHeightened, quickSpell, effQuickSlot]);
 
   /* ---------- 圖表資料 ---------- */
   const chartData = useMemo(() => {
@@ -859,6 +877,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       if (weaponResult?.brace !== undefined) parts.push('備戰');
       if (weaponResult?.prep) parts.push('準備');
       if (horde && detect.hordeBreaker) parts.push('滅族者');
+      if (weaponResult?.boomOn) parts.push(booming === 'move' ? '轟鳴劍（目標移動）' : '轟鳴劍');
       if (tiger && detect.tigerAspect) parts.push('野獸面貌：老虎');
       if (weaponResult?.reactOn) parts.push(weaponResult.ripo ? '反擊' : '反應攻擊');
       if (weaponResult?.manifest) parts.push('具現');
@@ -1028,6 +1047,21 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
                   副手攻擊用附贈行動；{hasStyle('twf') ? '雙武器戰鬥：傷害加屬性調整值' : '沒有雙武器戰鬥風格時傷害不加屬性調整值'}
                   {!detect.dualWielder && '；沒有雙持客專長只能雙持輕型武器'}
                 </div>
+              )}
+            </div>
+          )}
+          {canBoom && !weapon?.ranged && weaponId !== 'unarmed' && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md bg-zinc-800/50 px-2 py-1.5">
+              <span className="text-zinc-400">轟鳴劍</span>
+              <select value={booming} onChange={(e) => setBooming(e.target.value as 'off' | 'hit' | 'move')}
+                className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
+                <option value="off">不用（一般攻擊）</option>
+                <option value="hit">1 次攻擊改用轟鳴劍{ch.totalLevel >= 5 ? `（命中 +${ch.totalLevel >= 11 ? '2d8' : '1d8'} 雷鳴）` : '（5 級前只有武器傷害）'}</option>
+                <option value="move">轟鳴劍，且目標之後移動（再 +{ch.totalLevel >= 11 ? '3d8' : ch.totalLevel >= 5 ? '2d8' : '1d8'} 雷鳴）</option>
+              </select>
+              <span className="text-zinc-500">戲法，武器攻擊擲骰；可配合額外攻擊，每個動作一次</span>
+              {booming !== 'off' && weaponResult && !weaponResult.boomOn && (
+                <span className="text-red-300">{!proficient ? '未擅長這把武器，不能施放' : '武器動作已用掉攻擊動作'}</span>
               )}
             </div>
           )}
@@ -1263,6 +1297,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             {weaponResult.polearm && <>（含長柄致命一擊！）</>}
             {weaponResult.wAct && <>（{weaponResult.wAct.name}取代一次攻擊動作{weaponResult.wAct.damage === 'half' ? `，${cleaveTargets} 個目標` : ''}）</>}
             {weaponResult.bAct && <>（含{weaponResult.bAct.name}）</>}
+            {weaponResult.boomOn && <>（其中 1 次是轟鳴劍）</>}
             {weaponResult.brace !== undefined && <>・備戰</>}
             {weaponResult.prep && <>・準備 +{weaponResult.prepFlat}</>}
             {!proficient && <span className="text-red-300">・未擅長，命中不加擅長加值</span>}
