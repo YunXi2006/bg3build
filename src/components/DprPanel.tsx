@@ -69,7 +69,14 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   /* ---------- 從 Build 自動偵測 ---------- */
   const detect = useMemo(() => {
     const names = ch.features.map((f) => f.name);
-    const attacks = names.includes('精通額外攻擊') ? 3 : names.includes('額外攻擊') ? 2 : 1;
+    // 子職業的額外攻擊（劍刃學院、勇氣學院、劍歌 6 級）不在職業特性表，另外判斷；額外攻擊不疊加
+    const subclassExtra = ch.classLevels.some(
+      (c) =>
+        c.level >= 6 &&
+        ((c.classId === 'bard' && (c.subclassId === 'swords' || c.subclassId === 'valour')) ||
+          (c.classId === 'wizard' && c.subclassId === 'bladesinging')),
+    );
+    const attacks = names.includes('精通額外攻擊') ? 3 : names.includes('額外攻擊') || subclassExtra ? 2 : 1;
     const rogue = ch.classLevels.find((c) => c.classId === 'rogue');
     const sneakDice = rogue ? `${Math.ceil(rogue.level / 2)}d6` : '';
     const champion = ch.classLevels.some((c) => c.subclassId === 'champion');
