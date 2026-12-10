@@ -17,7 +17,7 @@ import { ITEM_MAP, type ItemDef } from '../data/items';
 import { resolveGear } from '../engine/gear';
 import { gearAttackEffects, gearSpellEffects } from '../engine/gearDamage';
 import { wildShapeInfo, availableForms, formStats, formAttack, type FormStats, type FormAttack } from '../engine/wildShape';
-import type { WildShapeForm } from '../data/wildShapes';
+import { WILD_SHAPE_SPECIALS, type WildShapeForm } from '../data/wildShapes';
 
 const fmtMod = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
@@ -56,6 +56,22 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   const [honourMode, setHonourMode] = useState(false);
   const [useManifest, setUseManifest] = useState(true);
   const [rawBonusAttacks, setBonusAttacks] = useState(0);
+  // 副手攻擊（雙持）：附贈行動選單的 -1
+  const [offhandId, setOffhandId] = useState('dagger');
+  const [offhandBonus, setOffhandBonus] = useState(0);
+  // 職業與子職業特性的開關
+  const [sneakOn, setSneakOn] = useState(true);
+  const [assassinate, setAssassinate] = useState(false);
+  const [manoeuvres, setManoeuvres] = useState(0);
+  const [actionSurge, setActionSurge] = useState(false);
+  const [flourish, setFlourish] = useState(false);
+  const [hexCurse, setHexCurse] = useState(false);
+  const [colossus, setColossus] = useState(false);
+  const [symbiotic, setSymbiotic] = useState(false);
+  const [cleaver, setCleaver] = useState(false);
+  const [dreadAmbush, setDreadAmbush] = useState(false);
+  const [arcaneShot, setArcaneShot] = useState(false);
+  const [murderAura, setMurderAura] = useState(false);
   const [smiteMode, setSmiteMode] = useState<SmiteMode | 'none'>('none');
   const [smiteSlot, setSmiteSlot] = useState(1);
   const [smiteVsUndead, setSmiteVsUndead] = useState(false);
@@ -95,7 +111,43 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     const paladin = ch.classLevels.find((c) => c.classId === 'paladin');
     const warlock = ch.classLevels.find((c) => c.classId === 'warlock');
     const feats = build.levels.map((l) => l.featId).filter(Boolean) as string[];
+    const sub = (cls: string, id: string, lvl: number) =>
+      ch.classLevels.some((c) => c.classId === cls && c.subclassId === id && c.level >= lvl);
+    const ranger = ch.classLevels.find((c) => c.classId === 'ranger');
+    const fighter = ch.classLevels.find((c) => c.classId === 'fighter');
+    const bard = ch.classLevels.find((c) => c.classId === 'bard');
+    const battleMaster = sub('fighter', 'battle-master', 3);
+    const martialAdept = feats.includes('martial-adept');
     return {
+      // 叢集牧者：每回合第一次命中 +1d6（遊俠 11 級壯大叢集 1d8；遊戲 LevelMapValue GatheredSwarm）
+      swarmDice: sub('ranger', 'swarmkeeper', 3) ? (ranger!.level >= 11 ? '1d8' : '1d6') : '',
+      assassin: sub('rogue', 'assassin', 3),
+      // 戰鬥大師卓越骰子 d8（戰士 10 級 d10），4 顆、7 級 5 顆；戰技專家專長 +1 顆（只有專長時 d6）
+      supDie: battleMaster ? (fighter!.level >= 10 ? '1d10' : '1d8') : martialAdept ? '1d6' : '',
+      supCount: (battleMaster ? (fighter!.level >= 7 ? 5 : 4) : 0) + (martialAdept ? 1 : 0),
+      actionSurge: !!fighter && fighter.level >= 2,
+      // 劍刃學院華舞：每回合一次，命中 + 詩人激勵骰（d6，5 級 d8，10 級 d10）
+      flourishDie: sub('bard', 'swords', 3) ? (bard!.level >= 10 ? '1d10' : bard!.level >= 5 ? '1d8' : '1d6') : '',
+      // 牧師 8 級神聖打擊（生命、自然、風暴、詭術、戰爭、死亡領域）：每回合第一次武器命中 +1d8
+      divineStrike: ch.classLevels.some(
+        (c) => c.classId === 'cleric' && c.level >= 8 &&
+          ['life', 'nature', 'tempest', 'trickery', 'war', 'death'].includes(c.subclassId ?? ''),
+      ),
+      // 知識、光明領域 8 級預兆施法：牧師戲法傷害 + 感知調整值
+      potentSpellcasting: sub('cleric', 'knowledge', 8) || sub('cleric', 'light', 8),
+      hexbladeCurse: warlock?.subclassId === 'hexblade',
+      // 棄誓者 7 級仇恨靈光：近戰武器傷害 + 魅力調整值（至少 1）
+      auraOfHate: sub('paladin', 'oathbreaker', 7),
+      colossusOk: sub('ranger', 'hunter', 3),
+      symbioticOk: sub('druid', 'spores', 2),
+      cleaverOk: sub('barbarian', 'giant', 6),
+      dreadAmbusher: sub('ranger', 'gloom-stalker', 3),
+      stalkersFlurry: sub('ranger', 'gloom-stalker', 11),
+      arcaneShotOk: sub('fighter', 'arcane-archer', 3),
+      empoweredEvocation: sub('wizard', 'evocation', 10),
+      potentCantrip: sub('wizard', 'evocation', 6),
+      dualWielder: feats.includes('dual-wielder'),
+      bhaalistArmour: build.equipment?.body === 'bhaalist-armour',
       attacks,
       sneakDice,
       critRange: champion ? 19 : 20,
@@ -127,7 +179,15 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
   }, [ch, build]);
 
   // 3、4 次附贈行動攻擊需要盜賊快手（兩個附贈行動）
-  const bonusAttacks = detect.fastHands ? rawBonusAttacks : Math.min(rawBonusAttacks, 2);
+  // 副手攻擊（-1）也用掉附贈行動，算一次附贈行動攻擊
+  const useOffhand = rawBonusAttacks === -1;
+  const bonusAttacks = useOffhand ? 1 : detect.fastHands ? rawBonusAttacks : Math.min(rawBonusAttacks, 2);
+  // 副手武器：輕型單手近戰武器；有雙持客則任何單手近戰武器
+  const offhandOpts = useMemo(
+    () => WEAPONS.filter((w) => !w.ranged && w.id !== 'unarmed' && !w.twoHanded && (detect.dualWielder || w.light)),
+    [detect.dualWielder],
+  );
+  const offWeapon = offhandOpts.find((w) => w.id === offhandId) ?? offhandOpts[0];
 
   // 擁有的法術位環數（共用法術位＋魔契法術位）
   const ownedSlotLevels = useMemo(
@@ -229,11 +289,15 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     const unarmed = weaponId === 'unarmed';
     // 刃之魔契加深魔契的額外攻擊：一般難度下與其他職業的額外攻擊接續觸發（共 3 次），
     // 榮譽模式的版本（遊戲 Honour 資料夾的 ThirstingBlade_Blade）加了限制，不會疊加
-    const attacks = fangs
+    const baseAttacks = fangs
       ? 1
       : chaWeapon && detect.pactExtraAttack
         ? honourMode || detect.attacks < 2 ? Math.max(detect.attacks, 2) : detect.attacks + 1
         : detect.attacks;
+    // 動作如潮：多一個動作，攻擊次數加倍；懼怖伏兵：戰鬥第一回合多攻擊一次
+    const surge = actionSurge && detect.actionSurge && !fangs;
+    const dread = dreadAmbush && detect.dreadAmbusher && !fangs;
+    const attacks = baseAttacks * (surge ? 2 : 1) + (dread ? 1 : 0);
     const abilityMod = chaWeapon
       ? ch.mods.CHA
       : weapon.ability === 'STR' ? ch.mods.STR
@@ -247,7 +311,14 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
     let flat = abilityMod + effBonus;
     if (useRage && detect.hasBarb && !weapon.ranged) flat += detect.rageBonus;
-    if (style === 'duelling' && !weapon.ranged && !weapon.twoHanded) flat += 2;
+    // 對決：單手持一把武器；雙持時不適用
+    if (style === 'duelling' && !weapon.ranged && !weapon.twoHanded && !useOffhand) flat += 2;
+    // 咒劍詛咒（遊戲 HexbladesCurse）：對被詛咒的目標傷害 + 擅長加值、致命一擊所需點數 −1
+    const curse = hexCurse && detect.hexbladeCurse;
+    if (curse) flat += ch.profBonus;
+    // 仇恨靈光（遊戲 AURA_OF_HATE）：近戰武器攻擊 + 魅力調整值（至少 1）
+    const hate = detect.auraOfHate && !weapon.ranged && !unarmed;
+    if (hate) flat += Math.max(1, ch.mods.CHA);
 
     let atkBonus = abilityMod + ch.profBonus + effBonus + ch.itemAttackBonus;
     if (style === 'archery' && weapon.ranged) atkBonus += 2;
@@ -258,7 +329,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     });
     atkBonus += gearFx.attackBonus;
     flat += gearFx.flat;
-    const critRange = Math.max(2, detect.critRange - gearFx.critBonus);
+    const critRange = Math.max(2, detect.critRange - gearFx.critBonus - (curse ? 1 : 0));
 
     const perHit: string[] = [...gearFx.perHitDice];
     // 酒館毆鬥者（遊戲 TavernBrawler）：近戰徒手攻擊的命中與傷害再加一次力量調整值
@@ -286,6 +357,74 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       flat += buffDef.damage?.(effBuffSlot) ?? 0;
     }
     if (detect.improvedSmite && !weapon.ranged) perHit.push('1d8');
+    // 共生實體（遊戲 SYMBIOTIC_ENTITY）：武器攻擊與近戰徒手攻擊 +1d6 黯蝕
+    const symb = symbiotic && detect.symbioticOk;
+    if (symb) perHit.push('1d6');
+    // 元素戰刃：狂暴時灌注武器 +1d6
+    const cleave = cleaver && detect.cleaverOk && useRage && !unarmed;
+    if (cleave) perHit.push('1d6');
+    // 每回合第一次命中：叢集牧者的蟲群、神聖打擊（武器）、巨像屠夫（武器）
+    const onceOnHit: string[] = [];
+    if (detect.swarmDice) onceOnHit.push(detect.swarmDice);
+    if (detect.divineStrike && !unarmed) onceOnHit.push('1d8');
+    const colo = colossus && detect.colossusOk && !unarmed;
+    if (colo) onceOnHit.push('1d8');
+    // 只加在幾次攻擊：戰技、華舞、奧術射擊、懼怖伏兵
+    const partial: { count: number; dice: string }[] = [];
+    const manCount = detect.supDie && !unarmed ? Math.min(manoeuvres, attacks) : 0;
+    if (manCount > 0) partial.push({ count: manCount, dice: detect.supDie });
+    const flour = flourish && !!detect.flourishDie && !unarmed;
+    if (flour) partial.push({ count: 1, dice: detect.flourishDie });
+    const arcShot = arcaneShot && detect.arcaneShotOk && !!weapon.ranged;
+    if (arcShot) partial.push({ count: 1, dice: '2d6' });
+    if (dread) partial.push({ count: 1, dice: '1d8' });
+    // 刺客暗殺：目標突襲時命中必為致命一擊（目標尚未行動，攻擊具優勢）
+    const assassin = assassinate && detect.assassin;
+    const effAdv: AdvState = assassin ? 'adv' : adv;
+    // 巴爾信徒護甲謀殺靈光：目標對穿刺易傷
+    const vuln = detect.bhaalistArmour && murderAura;
+    const mainMult = vuln && weapon.damageType === '穿刺' ? 2 : 1;
+
+    // 副手攻擊：主手要是單手近戰武器；沒有雙持客時兩把都要是輕型
+    const offhandProblem = !useOffhand
+      ? ''
+      : unarmed || weapon.ranged || weapon.twoHanded || !offWeapon
+        ? '雙持需要主手持單手近戰武器。'
+        : !detect.dualWielder && !weapon.light
+          ? '沒有雙持客專長時，主手與副手都要是輕型武器。'
+          : '';
+    let offhand: Parameters<typeof weaponDpr>[0]['offhand'];
+    if (useOffhand && !offhandProblem && offWeapon) {
+      const offGear = gearAttackEffects(wornItems, undefined, {
+        unarmed: false, ranged: false, mods: ch.mods, profBonus: ch.profBonus, adv: effAdv, condOn,
+      });
+      const offMod = offWeapon.ability === 'STR' ? ch.mods.STR
+        : offWeapon.ability === 'DEX' ? ch.mods.DEX : Math.max(ch.mods.STR, ch.mods.DEX);
+      // 副手攻擊不加屬性調整值（負值照扣），雙武器戰鬥風格才加
+      let oFlat = offhandBonus + (style === 'twf' ? offMod : Math.min(0, offMod)) + offGear.flat;
+      if (useRage && detect.hasBarb) oFlat += detect.rageBonus;
+      if (curse) oFlat += ch.profBonus;
+      if (hate) oFlat += Math.max(1, ch.mods.CHA);
+      let oAtk = offMod + ch.profBonus + offhandBonus + ch.itemAttackBonus + offGear.attackBonus;
+      const oPer = [...offGear.perHitDice];
+      if (buffActive && buffDef) {
+        if (buffDef.dice) oPer.push(buffDef.dice);
+        oAtk += buffDef.attack?.(effBuffSlot) ?? 0;
+        oFlat += buffDef.damage?.(effBuffSlot) ?? 0;
+      }
+      if (detect.improvedSmite) oPer.push('1d8');
+      if (symb) oPer.push('1d6');
+      offhand = {
+        attackBonus: oAtk,
+        weaponDice: offWeapon.dice,
+        flatBonus: oFlat,
+        perHitDice: oPer.join('+'),
+        savage: detect.hasSavage,
+        critOnlyDamage: offGear.critOnly,
+        damageMult: vuln && offWeapon.damageType === '穿刺' ? 2 : 1,
+      };
+    }
+    const effBonusAttacks = useOffhand && !offhand ? 0 : bonusAttacks;
     const spellSmite =
       smiteSpellActive && smiteSpellDef
         ? smiteSpellDice(smiteSpellDef, SPELL_MAP[smiteSpellDef.spellId].level, effSmiteSpellSlot)
@@ -295,16 +434,17 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       weaponDpr({
         attackBonus: atkBonus - (power ? 5 : 0),
         targetAC: ac,
-        adv,
+        adv: effAdv,
         critRange,
         attacks,
-        bonusAttacks,
+        bonusAttacks: effBonusAttacks,
         weaponDice: dice,
         rerollLow: style === 'gwf' && !!weapon.twoHanded && !weapon.ranged,
         savage,
         flatBonus: flat + (power ? 10 : 0),
         perHitDice: perHit.join('+'),
-        oncePerTurnDice: sneakOk ? detect.sneakDice : '',
+        // 偷襲：需要優勢或盟友在目標旁，劣勢時不能用
+        oncePerTurnDice: sneakOk && sneakOn && effAdv !== 'dis' ? detect.sneakDice : '',
         extraCritDies: weapon.ranged ? 0 : detect.brutalDies,
         smite: smiteActive
           ? { mode: smiteMode as SmiteMode, dice: smiteDice(effSmiteSlot!, smiteVsUndead) }
@@ -313,6 +453,12 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
         mainExtraDice: fangs ? '1d10' : undefined,
         bonusExtraDice: fangs ? '1d4' : undefined,
         critOnlyDamage: gearFx.critOnly,
+        autoCrit: assassin,
+        partialDice: partial,
+        onceOnHitDice: onceOnHit,
+        offhand,
+        missRetry: detect.stalkersFlurry && !fangs,
+        damageMult: mainMult,
       });
     const calc = (ac: number) => calcWith(ac, powerAttackOk);
 
@@ -330,8 +476,10 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       atkBonus: atkBonus - (powerAttackOk ? 5 : 0),
       calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks, power,
       tavern, manifest, savage, sneakOk, lifedrinker, gearFx, critRange,
+      baseAttacks, surge, dread, curse, hate, symb, cleave, colo, manCount, flour, arcShot, assassin, mainMult,
+      offhand, offhandProblem, effBonusAttacks,
     };
-  }, [wornItems, equipSel, condOn, honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
+  }, [offWeapon, useOffhand, offhandBonus, sneakOn, assassinate, manoeuvres, actionSurge, flourish, hexCurse, colossus, symbiotic, cleaver, dreadAmbush, arcaneShot, murderAura, wornItems, equipSel, condOn, honourMode, useManifest, fangsActive, weapon, weaponId, effBonus, style, useRage, usePowerAttack, bonusAttacks, adv, targetAC, ch, detect, smiteActive, smiteMode, effSmiteSlot, smiteVsUndead, useChaWeapon, buffActive, buffDef, effBuffSlot, smiteSpellActive, smiteSpellDef, effSmiteSpellSlot]);
 
   /* ---------- 荒野形態 DPR ---------- */
   const wildInfo = useMemo(() => wildShapeInfo(ch), [ch]);
@@ -472,13 +620,19 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       const st = statsOf(s);
       const real = !s.kiCost && !s.tag;
       const isAttack = s.attack === 'melee' || s.attack === 'ranged';
+      // 預兆施法（遊戲 PotentSpellcasting）：牧師戲法 + 感知；強效塑能：塑能系法術 + 智力
+      const potent = detect.potentSpellcasting && real && s.level === 0 && s.classes.includes('cleric');
+      const empowered = detect.empoweredEvocation && real && s.school === '塑能';
+      const subFlat = (potent ? Math.max(0, ch.mods.WIS) : 0) + (empowered ? Math.max(0, ch.mods.INT) : 0);
+      // 預兆戲法：豁免型戲法豁免成功仍受半傷
+      const potentCantrip = detect.potentCantrip && real && s.level === 0 && s.attack === 'save' && !s.halfOnSave;
       return spellDpr({
-        spell: s,
+        spell: potentCantrip ? { ...s, halfOnSave: true } : s,
         slotLevel: s.level === 0 ? 0 : slot,
         characterLevel: ch.totalLevel,
         spellAttackBonus: st.atk - (mightOn && isAttack ? 5 : 0),
         // 威能長袍：戲法傷害 + 魅力；法威手套：法術攻擊 −5、+1d8
-        flatBonus: real && s.level === 0 ? gs.cantripFlat : 0,
+        flatBonus: (real && s.level === 0 ? gs.cantripFlat : 0) + subFlat,
         hitDice: mightOn && isAttack ? '1d8' : undefined,
         spellDC: st.dc,
         targetAC: isSave ? targetAC : acOrSave,
@@ -518,7 +672,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
     const isSave = spell.attack === 'save';
     return { dc, atk, isSave, calc, result: calc(isSave ? saveBonus : targetAC, isSave) };
-  }, [spellGear, useSpellmight, spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, spellcaster, targetWet, useWrath, detect.destructiveWrath, canTwin, useTwinned, canHeighten, useHeightened, quickSpell, effQuickSlot]);
+  }, [detect, spellGear, useSpellmight, spell, effSlot, saveBonus, agonizing, adv, targetAC, ch, spellcaster, targetWet, useWrath, detect.destructiveWrath, canTwin, useTwinned, canHeighten, useHeightened, quickSpell, effQuickSlot]);
 
   /* ---------- 圖表資料 ---------- */
   const chartData = useMemo(() => {
@@ -567,8 +721,21 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       if (style !== 'none') parts.push(STYLE_LABEL[style]);
       if (bonusAttacks) parts.push(bonusAttacks === 2 ? '疾風連擊' : bonusAttacks > 2 ? `附贈攻擊 ×${bonusAttacks}` : '附贈攻擊');
       if (weaponResult?.manifest) parts.push('具現');
-      if (weaponResult && weaponResult.attacks > detect.attacks && detect.attacks >= 2) parts.push('三次攻擊');
+      if (weaponResult && weaponResult.baseAttacks > detect.attacks && detect.attacks >= 2) parts.push('三次攻擊');
       if (useRage && detect.hasBarb) parts.push('狂暴');
+      if (weaponResult?.offhand && offWeapon) parts.push(`副手${offWeapon.name}${offhandBonus ? ` +${offhandBonus}` : ''}`);
+      if (weaponResult?.surge) parts.push('動作如潮');
+      if (weaponResult?.dread) parts.push('懼怖伏兵');
+      if (weaponResult?.assassin) parts.push('暗殺');
+      if (weaponResult?.manCount) parts.push(`戰技 ×${weaponResult.manCount}`);
+      if (weaponResult?.flour) parts.push('華舞');
+      if (weaponResult?.arcShot) parts.push('奧術射擊');
+      if (weaponResult?.curse) parts.push('咒劍詛咒');
+      if (weaponResult?.colo) parts.push('巨像屠夫');
+      if (weaponResult?.symb) parts.push('共生實體');
+      if (weaponResult?.cleave) parts.push('元素戰刃');
+      if (weaponResult && weaponResult.mainMult > 1) parts.push('謀殺靈光');
+      if (detect.sneakDice && weaponResult?.sneakOk && !sneakOn) parts.push('不偷襲');
       if (weaponResult?.powerAttackOk) parts.push('−5/+10');
       if (weaponResult?.chaWeapon) parts.push('魅力武器');
       if (fangsActive) parts.push('火蛇利牙');
@@ -684,10 +851,12 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               <option value="archery">箭術（遠端 +2 命中）</option>
               <option value="duelling">對決（單手 +2 傷害）</option>
               <option value="gwf">巨武器戰鬥（雙手重擲 1、2）</option>
+              <option value="twf">雙武器戰鬥（副手攻擊加屬性調整值）</option>
             </select>
             <select value={bonusAttacks} onChange={(e) => setBonusAttacks(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
               <option value={0}>無附贈行動攻擊</option>
               <option value={1}>附贈行動攻擊 ×1</option>
+              <option value={-1}>副手攻擊（雙持）</option>
               <option value={2}>疾風連擊 ×2</option>
               {detect.fastHands && (
                 <>
@@ -697,6 +866,39 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               )}
             </select>
           </div>
+          {useOffhand && (
+            <div className="space-y-1 rounded-md bg-zinc-800/50 px-2 py-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-zinc-400">副手</span>
+                <select value={offWeapon?.id} onChange={(e) => setOffhandId(e.target.value)} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
+                  {offhandOpts.map((w) => <option key={w.id} value={w.id}>{w.name}（{w.dice}）</option>)}
+                </select>
+                <select value={offhandBonus} onChange={(e) => setOffhandBonus(Number(e.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200">
+                  {[0, 1, 2, 3].map((n) => <option key={n} value={n}>+{n} 武器</option>)}
+                </select>
+              </div>
+              {weaponResult.offhandProblem ? (
+                <div className="text-red-300">{weaponResult.offhandProblem}副手攻擊不計入。</div>
+              ) : (
+                <div className="text-zinc-500">
+                  副手攻擊用附贈行動；{style === 'twf' ? '雙武器戰鬥：傷害加屬性調整值' : '沒有雙武器戰鬥風格時傷害不加屬性調整值'}
+                  {!detect.dualWielder && '；沒有雙持客專長只能雙持輕型武器'}
+                </div>
+              )}
+            </div>
+          )}
+          <ClassFeatureBox
+            detect={detect}
+            r={weaponResult}
+            weapon={weapon!}
+            unarmed={weaponId === 'unarmed'}
+            rage={useRage}
+            adv={adv}
+            profBonus={ch.profBonus}
+            cha={ch.mods.CHA}
+            s={{ sneakOn, assassinate, manoeuvres, actionSurge, flourish, hexCurse, colossus, symbiotic, cleaver, dreadAmbush, arcaneShot, murderAura }}
+            set={{ setSneakOn, setAssassinate, setManoeuvres, setActionSurge, setFlourish, setHexCurse, setColossus, setSymbiotic, setCleaver, setDreadAmbush, setArcaneShot, setMurderAura }}
+          />
           <div className="flex flex-wrap gap-3">
             {detect.hasBarb && (
               <Toggle checked={useRage} onChange={setUseRage} label={`狂暴 +${detect.rageBonus}`} />
@@ -864,19 +1066,24 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
           )}
           <div className="text-zinc-500">
             命中加值 <b className="text-zinc-300">+{weaponResult.atkBonus}</b>・
-            攻擊次數 <b className="text-zinc-300">{weaponResult.attacks + bonusAttacks}</b>
-            {weaponResult.attacks > detect.attacks && (
+            攻擊次數 <b className="text-zinc-300">{weaponResult.attacks + weaponResult.effBonusAttacks}</b>
+            {weaponResult.offhand && <>（含副手）</>}
+            {weaponResult.baseAttacks > detect.attacks && (
               <>（加深魔契{detect.attacks >= 2 ? '與額外攻擊疊加' : ''}）</>
             )}
+            {weaponResult.surge && <>（動作如潮）</>}
+            {weaponResult.dread && <>（懼怖伏兵 +1）</>}
             {weaponResult.savage && <>・兇蠻打手（傷害骰擲兩次取高）</>}
             {weaponResult.tavern && <>・酒館毆鬥者（命中與傷害 {fmtMod(ch.mods.STR)}）</>}
             {weaponResult.lifedrinker && <>・飲命者（每次命中 +{Math.max(0, ch.mods.CHA)} 黯蝕）</>}
             {fangsActive && (
               <>（火蛇利牙取代攻擊動作：主攻擊 +1d10 火焰，附贈行動攻擊各 +1d4 火焰）</>
             )}
-            {detect.sneakDice && (weaponResult.sneakOk
-              ? <>・偷襲 <b className="text-zinc-300">{detect.sneakDice}</b></>
-              : <>・偷襲不計（需靈巧或遠程武器）</>)}
+            {detect.sneakDice && (!weaponResult.sneakOk
+              ? <>・偷襲不計（需靈巧或遠程武器）</>
+              : !sneakOn ? <>・偷襲不計（條件不成立）</>
+                : adv === 'dis' && !weaponResult.assassin ? <>・偷襲不計（劣勢）</>
+                  : <>・偷襲 <b className="text-zinc-300">{detect.sneakDice}</b></>)}
             {weaponResult.critRange < 20 && <>・致命一擊 <b className="text-zinc-300">{weaponResult.critRange}-20</b></>}
           </div>
           {(weaponResult.gearFx.applied.length > 0 || weaponResult.gearFx.conditional.length > 0) && (
@@ -967,6 +1174,15 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
               <span className="self-center text-zinc-400">
                 {spellGear.cantripSource}：戲法傷害 {fmtMod(spellGear.cantripFlat)}
               </span>
+            )}
+            {spell && detect.potentSpellcasting && spell.level === 0 && spell.classes.includes('cleric') && (
+              <span className="self-center text-zinc-400">預兆施法：牧師戲法傷害 {fmtMod(Math.max(0, ch.mods.WIS))}</span>
+            )}
+            {spell && detect.empoweredEvocation && spell.school === '塑能' && (
+              <span className="self-center text-zinc-400">強效塑能：塑能系法術傷害 {fmtMod(Math.max(0, ch.mods.INT))}</span>
+            )}
+            {spell && detect.potentCantrip && spell.level === 0 && spell.attack === 'save' && (
+              <span className="self-center text-zinc-400">預兆戲法：豁免成功仍受半傷</span>
             )}
             {detect.destructiveWrath && (
               <Toggle checked={useWrath} onChange={setUseWrath} label="毀滅狂怒（閃電、雷鳴傷害骰取最大值）" />
@@ -1219,11 +1435,125 @@ function WildShapeSection({ r, forms, onForm, style, onStyle }: {
       {(form.note || stats.elixirNote) && (
         <div className="text-zinc-500">{[form.note, stats.elixirNote && `${stats.elixirNote}（靈藥在形態中仍有效）`].filter(Boolean).join('；')}</div>
       )}
+      {WILD_SHAPE_SPECIALS[form.id] && (
+        <div className="rounded-md bg-zinc-800/50 px-2 py-1.5 text-zinc-500">
+          <div className="text-zinc-400">特殊動作（有冷卻或條件，未計入每回合 DPR）</div>
+          <ul className="mt-0.5 list-disc space-y-0.5 pl-4">
+            {WILD_SHAPE_SPECIALS[form.id].map((t) => <li key={t}>{t}</li>)}
+          </ul>
+        </div>
+      )}
       <div className="text-[11px] leading-4 text-zinc-600">
         形態取代力量、敏捷、體質，裝備的效果不生效（靈藥除外），以形態的生命值另計一條血。
-        只計算可重複使用的主要攻擊；猛撲、鎖喉撲擊等有冷卻的特殊動作未計入。
+        只計算可重複使用的主要攻擊；上方的特殊動作未計入。
         月亮結社 6 級的原初打擊讓形態攻擊視為魔法，只影響對方的抗性。
       </div>
+    </div>
+  );
+}
+
+type FeatureState = {
+  sneakOn: boolean; assassinate: boolean; manoeuvres: number; actionSurge: boolean; flourish: boolean;
+  hexCurse: boolean; colossus: boolean; symbiotic: boolean; cleaver: boolean; dreadAmbush: boolean;
+  arcaneShot: boolean; murderAura: boolean;
+};
+type Setters = {
+  setSneakOn: (v: boolean) => void; setAssassinate: (v: boolean) => void; setManoeuvres: (v: number) => void;
+  setActionSurge: (v: boolean) => void; setFlourish: (v: boolean) => void; setHexCurse: (v: boolean) => void;
+  setColossus: (v: boolean) => void; setSymbiotic: (v: boolean) => void; setCleaver: (v: boolean) => void;
+  setDreadAmbush: (v: boolean) => void; setArcaneShot: (v: boolean) => void; setMurderAura: (v: boolean) => void;
+};
+
+/** 職業與子職業特性：開關與自動計入的說明 */
+function ClassFeatureBox({ detect: d, r, weapon, unarmed, rage, adv, profBonus, cha, s, set }: {
+  detect: {
+    sneakDice: string; assassin: boolean; supDie: string; supCount: number; actionSurge: boolean; flourishDie: string;
+    hexbladeCurse: boolean; colossusOk: boolean; symbioticOk: boolean; cleaverOk: boolean; dreadAmbusher: boolean;
+    arcaneShotOk: boolean; bhaalistArmour: boolean; swarmDice: string; divineStrike: boolean; auraOfHate: boolean;
+    stalkersFlurry: boolean;
+  };
+  r: { attacks: number; sneakOk: boolean };
+  weapon: WeaponDef;
+  unarmed: boolean;
+  rage: boolean;
+  adv: AdvState;
+  profBonus: number;
+  cha: number;
+  s: FeatureState;
+  set: Setters;
+}) {
+  const toggles: JSX.Element[] = [];
+  if (d.sneakDice && r.sneakOk) {
+    toggles.push(<Toggle key="sneak" checked={s.sneakOn} onChange={set.setSneakOn}
+      label={`偷襲 ${d.sneakDice}（有優勢或盟友在目標旁${adv === 'dis' ? '；劣勢時不能用' : ''}）`} />);
+  }
+  if (d.assassin) {
+    toggles.push(<Toggle key="assassin" checked={s.assassinate} onChange={set.setAssassinate}
+      label="暗殺：目標受驚（命中必為致命一擊，攻擊具優勢）" />);
+  }
+  if (d.actionSurge) {
+    toggles.push(<Toggle key="surge" checked={s.actionSurge} onChange={set.setActionSurge}
+      label="動作如潮（多一個動作，攻擊次數加倍；每短休一次）" />);
+  }
+  if (d.dreadAmbusher) {
+    toggles.push(<Toggle key="dread" checked={s.dreadAmbush} onChange={set.setDreadAmbush}
+      label="懼怖伏兵（戰鬥第一回合：多攻擊一次，該次 +1d8）" />);
+  }
+  if (d.flourishDie) {
+    toggles.push(<Toggle key="flourish" checked={s.flourish} onChange={set.setFlourish} disabled={unarmed}
+      label={`華舞（每回合一次，命中 +${d.flourishDie} 詩人激勵骰）`} />);
+  }
+  if (d.arcaneShotOk) {
+    toggles.push(<Toggle key="arcane" checked={s.arcaneShot} onChange={set.setArcaneShot} disabled={!weapon.ranged}
+      label="奧術射擊（每回合一次，命中 +2d6；遠程）" />);
+  }
+  if (d.hexbladeCurse) {
+    toggles.push(<Toggle key="curse" checked={s.hexCurse} onChange={set.setHexCurse}
+      label={`咒劍詛咒（傷害 +${profBonus}、致命一擊所需點數 −1）`} />);
+  }
+  if (d.colossusOk) {
+    toggles.push(<Toggle key="colossus" checked={s.colossus} onChange={set.setColossus} disabled={unarmed}
+      label="巨像屠夫（目標生命值未滿：每回合一次 +1d8）" />);
+  }
+  if (d.symbioticOk) {
+    toggles.push(<Toggle key="symb" checked={s.symbiotic} onChange={set.setSymbiotic}
+      label="共生實體（每次命中 +1d6 黯蝕）" />);
+  }
+  if (d.cleaverOk) {
+    toggles.push(<Toggle key="cleaver" checked={s.cleaver} onChange={set.setCleaver} disabled={!rage || unarmed}
+      label="元素戰刃（狂暴時武器 +1d6）" />);
+  }
+  if (d.bhaalistArmour) {
+    toggles.push(<Toggle key="murder" checked={s.murderAura} onChange={set.setMurderAura}
+      disabled={weapon.damageType !== '穿刺'}
+      label="謀殺靈光（目標對穿刺易傷，穿刺武器傷害 ×2）" />);
+  }
+  const auto: string[] = [];
+  if (d.swarmDice) auto.push(`蜂聚叢集：每回合第一次命中 +${d.swarmDice}`);
+  if (d.divineStrike && !unarmed) auto.push('神聖打擊：每回合第一次武器命中 +1d8');
+  if (d.auraOfHate && !weapon.ranged && !unarmed) auto.push(`仇恨靈光：近戰武器傷害 +${Math.max(1, cha)}`);
+  if (d.stalkersFlurry) auto.push('迅影連擊：攻擊未命中時再攻擊一次（每回合一次）');
+  if (toggles.length === 0 && auto.length === 0 && !d.supDie) return null;
+  return (
+    <div className="space-y-1.5 rounded-md bg-violet-500/5 px-2 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="text-violet-300/90">職業特性</span>
+        {d.supDie && (
+          <select value={s.manoeuvres} onChange={(e) => set.setManoeuvres(Number(e.target.value))}
+            disabled={unarmed}
+            className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200 disabled:opacity-40">
+            <option value={0}>不用戰技</option>
+            {Array.from({ length: Math.min(r.attacks, d.supCount) }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n}>戰技每回合 {n} 次（命中 +{d.supDie}）</option>
+            ))}
+          </select>
+        )}
+        {toggles}
+      </div>
+      {d.supDie && (
+        <div className="text-zinc-500">卓越骰子 {d.supCount} 顆（每短休恢復）；推撞、摔絆、繳械、恐嚇攻擊命中時加卓越骰子傷害</div>
+      )}
+      {auto.length > 0 && <div className="text-zinc-500">{auto.join('；')}</div>}
     </div>
   );
 }

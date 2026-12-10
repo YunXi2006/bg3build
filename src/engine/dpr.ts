@@ -73,6 +73,27 @@ export interface WeaponAttackInput {
   smiteSpellDice?: string;
   /** 只在致命一擊時的附加傷害期望值（惡毒短劍 7、偷生之劍 10） */
   critOnlyDamage?: number;
+  /** 命中必定是致命一擊（刺客暗殺：目標突襲） */
+  autoCrit?: boolean;
+  /** 只加在其中幾次攻擊的傷害骰（戰技、劍煌、奧術射擊、懼怖伏兵），致命一擊加倍 */
+  partialDice?: { count: number; dice: string }[];
+  /** 每回合第一次命中觸發的傷害骰（叢集、神聖打擊、巨像屠夫），致命一擊加倍 */
+  onceOnHitDice?: string[];
+  /** 副手攻擊：取代附贈行動攻擊，用副手武器自己的命中與傷害 */
+  offhand?: {
+    attackBonus: number;
+    weaponDice: string;
+    flatBonus: number;
+    perHitDice: string;
+    rerollLow?: boolean;
+    savage?: boolean;
+    critOnlyDamage?: number;
+    damageMult?: number;
+  };
+  /** 迅影連擊：每回合一次，有攻擊未命中時再攻擊一次 */
+  missRetry?: boolean;
+  /** 武器本身傷害（武器骰、固定加值、兇蠻致命一擊、偷襲）的倍率：目標易傷 = 2 */
+  damageMult?: number;
 }
 
 /**
@@ -110,38 +131,75 @@ export interface DprBreakdown {
 }
 
 export function weaponDpr(input: WeaponAttackInput): DprBreakdown {
-  const { pHit, pCrit } = hitChances(input.attackBonus, input.targetAC, input.adv, input.critRange);
+  const hc = hitChances(input.attackBonus, input.targetAC, input.adv, input.critRange);
+  const pHit = hc.pHit;
+  const pCrit = input.autoCrit ? hc.pHit : hc.pCrit;
 
   const wTerms = parseDice(input.weaponDice);
   const perHitTerms = parseDice(input.perHitDice || '');
   const onceTerms = parseDice(input.oncePerTurnDice || '');
 
   const sav = !!input.savage;
-  const wAvg = diceAvg(wTerms, input.rerollLow, sav);
-  const wDiceOnly = diceOnlyAvg(wTerms, input.rerollLow, sav);
+  const mult = input.damageMult ?? 1;
+  const wAvg = mult * diceAvg(wTerms, input.rerollLow, sav);
+  const wDiceOnly = mult * diceOnlyAvg(wTerms, input.rerollLow, sav);
   const perHitAvg = diceAvg(perHitTerms);
 
   // 致命一擊時骰子加倍（固定值不加倍），外加額外武器骰
   const critExtra =
-    wDiceOnly + diceOnlyAvg(perHitTerms) + input.extraCritDies * firstDieAvg(wTerms, input.rerollLow, sav);
+    wDiceOnly + diceOnlyAvg(perHitTerms) + mult * input.extraCritDies * firstDieAvg(wTerms, input.rerollLow, sav);
 
   const perAttack =
-    pHit * (wAvg + perHitAvg + input.flatBonus) + pCrit * (critExtra + (input.critOnlyDamage ?? 0));
+    pHit * (wAvg + perHitAvg + mult * input.flatBonus) + pCrit * (critExtra + (input.critOnlyDamage ?? 0));
   const totalAttacks = input.attacks + input.bonusAttacks;
   // 只加在部分攻擊的額外骰（致命一擊時骰數加倍）
   const extraOf = (d?: string) => {
     const t = parseDice(d || '');
     return pHit * diceAvg(t) + pCrit * diceOnlyAvg(t);
   };
+  // 副手攻擊（取代附贈行動攻擊）
+  const off = input.offhand;
+  let offHit = 0;
+  let offDpr = 0;
+  if (off) {
+    const oc = hitChances(off.attackBonus, input.targetAC, input.adv, input.critRange);
+    const oCrit = input.autoCrit ? oc.pHit : oc.pCrit;
+    offHit = oc.pHit;
+    const ow = parseDice(off.weaponDice);
+    const op = parseDice(off.perHitDice || '');
+    const osav = !!off.savage;
+    const om = off.damageMult ?? 1;
+    offDpr =
+      oc.pHit * (om * (diceAvg(ow, off.rerollLow, osav) + off.flatBonus) + diceAvg(op)) +
+      oCrit * (om * (diceOnlyAvg(ow, off.rerollLow, osav) + input.extraCritDies * firstDieAvg(ow, off.rerollLow, osav)) +
+        diceOnlyAvg(op) + (off.critOnlyDamage ?? 0));
+  }
+  const bonusCount = off ? 0 : input.bonusAttacks;
   let dpr =
     (perAttack + extraOf(input.mainExtraDice)) * input.attacks +
-    (perAttack + extraOf(input.bonusExtraDice)) * input.bonusAttacks;
+    (perAttack + extraOf(input.bonusExtraDice)) * bonusCount +
+    offDpr;
+  // 迅影連擊：有任何一次主要攻擊未命中，就多打一次（每回合一次）
+  const pAllHit = Math.pow(pHit, input.attacks);
+  const retry = input.missRetry && input.attacks > 0 ? 1 - pAllHit : 0;
+  dpr += retry * perAttack;
+  // 只加在幾次攻擊的骰子：不超過主要攻擊次數
+  for (const p of input.partialDice ?? []) {
+    dpr += Math.min(p.count, input.attacks) * extraOf(p.dice);
+  }
+  // 「至少命中一次」：主要攻擊、附贈行動攻擊、副手攻擊、迅影連擊
+  const pMissAll =
+    Math.pow(1 - pHit, input.attacks + bonusCount + retry) * (off ? 1 - offHit : 1);
+  const pAnyHit = 1 - pMissAll;
+  const critShareAll = pHit > 0 ? pCrit / pHit : 0;
+  for (const d of input.onceOnHitDice ?? []) {
+    dpr += pAnyHit * diceAvg(parseDice(d)) * (1 + critShareAll);
+  }
 
   // 偷襲：每回合一次，以「至少命中一次」的機率計算
   const note: string[] = [];
   if (onceTerms.length > 0) {
-    const pAnyHit = 1 - Math.pow(1 - pHit, totalAttacks);
-    dpr += diceAvg(onceTerms) * pAnyHit;
+    dpr += mult * diceAvg(onceTerms) * pAnyHit;
     note.push(`偷襲以至少命中一次的機率（${Math.round(pAnyHit * 100)}%）計入`);
   }
 
