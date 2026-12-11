@@ -9,6 +9,7 @@ import {
   attackTaken, saveTaken, type DamageSource, type DefenderState, type ReactionId, type TakenResult,
 } from '../engine/damageTaken';
 import { parseDice } from '../engine/dice';
+import { resolveGear } from '../engine/gear';
 import type { AdvState } from '../engine/dpr';
 import { wildShapeInfo, availableForms, formStats } from '../engine/wildShape';
 import type { BuildState } from '../store/build';
@@ -64,6 +65,8 @@ export default function DamageTakenPanel({ ch, build }: { ch: DerivedCharacter; 
   const [dodge, setDodge] = useState(false);
   const [blur, setBlur] = useState(false);
   const [haste, setHaste] = useState(false);
+  const [dualWield, setDualWield] = useState(false);
+  const hasShieldEq = useMemo(() => resolveGear(build.equipment ?? {}).shieldAc > 0, [build.equipment]);
   const [faith, setFaith] = useState(false);
   const [bladesong, setBladesong] = useState(false);
   const [extraAc, setExtraAc] = useState(0);
@@ -126,9 +129,12 @@ export default function DamageTakenPanel({ ch, build }: { ch: DerivedCharacter; 
     }
     // 形態中裝備不生效：極效防禦長袍、移位斗篷、物品減傷都不算
     const arcanicOn = !wildStats && !bare && arcanic && c.arcanicDefence !== undefined;
+    // 雙持客：雙持時 AC +1（持盾就不是雙持）
+    const dualOn = !wildStats && dualWield && c.dualWielder && !hasShieldEq;
     const ac =
       (wildStats ? wildStats.ac : ch.ac) +
       (bare ? 0 : (haste ? 2 : 0) + (faith ? 2 : 0) + (!wildStats && bladesong && c.bladesongAc ? c.bladesongAc : 0) + extraAc) +
+      (dualOn && !bare ? 1 : 0) +
       (arcanicOn ? 1 : 0);
     // 豁免型法術一律視為「對抗法術」：加上黯獄頭盔等的法術豁免加值
     // 形態的力量、敏捷、體質豁免 = 形態調整值 + 角色的豁免擅長
@@ -222,6 +228,7 @@ export default function DamageTakenPanel({ ch, build }: { ch: DerivedCharacter; 
     if (effReaction !== 'none') parts.push(REACTION_NAMES[effReaction]);
     if (rage && c.rage) parts.push(c.bearHeart || (bear && c.wildheart) ? '狂暴（蠻熊之心）' : '狂暴');
     if (haste) parts.push('加速');
+    if (dualWield && c.dualWielder) parts.push('雙持');
     if (faith) parts.push('虔誠護盾');
     if (blur) parts.push('朦朧術');
     if (dodge) parts.push('閃避');
@@ -361,6 +368,7 @@ export default function DamageTakenPanel({ ch, build }: { ch: DerivedCharacter; 
           {c.rage && <Toggle checked={rage} onChange={setRage} label="狂暴（物理抗性、力量豁免優勢）" />}
           {c.rage && c.wildheart && <Toggle checked={bear} onChange={setBear} label="蠻熊之心（心靈以外全抗）" disabled={!rage} />}
           {c.bladesongAc && !wildForm && <Toggle checked={bladesong} onChange={setBladesong} label={`劍歌（AC +${c.bladesongAc}）`} />}
+          {c.dualWielder && !wildForm && <Toggle checked={dualWield} onChange={setDualWield} label="雙持（雙持客 AC +1）" />}
           <Toggle checked={haste} onChange={setHaste} label="加速（AC +2）" />
           <Toggle checked={faith} onChange={setFaith} label="虔誠護盾（AC +2）" />
           <Toggle checked={blur} onChange={setBlur} label="朦朧術（攻擊具劣勢）" />

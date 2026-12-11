@@ -73,6 +73,8 @@ export interface DefenceInfo {
     deflectAvg?: number;
     /** 劍歌的 AC 加值 */
     bladesongAc?: number;
+    /** 雙持客：雙持兩把近戰武器時 AC +1（遊戲 DualWielder_BonusAC） */
+    dualWielder: boolean;
     rage: boolean;
     /** 荒蠻之心但還沒選野獸之心（承傷面板讓使用者自己開蠻熊之心） */
     wildheart: boolean;
@@ -335,6 +337,7 @@ export function deriveDefence(input: DefenceInput): DefenceInfo {
   }
   if (feat('war-caster')) traits.push({ kind: 'save', name: '戰地施法者', text: '維持專注的豁免檢定具優勢。' });
   if (feat('alert')) traits.push({ kind: 'status', name: '警覺', text: '不會受驚。' });
+  if (feat('dual-wielder')) traits.push({ kind: 'other', name: '雙持客', text: '雙持兩把近戰武器時 AC +1（裝備欄的副手只有盾牌，承傷面板可開關）。' });
   if (feat('dungeon-delver')) traits.push({ kind: 'save', name: '地城探索者', text: '對陷阱的豁免檢定具優勢，陷阱傷害減半。' });
   if (feat('defensive-duellist')) {
     traits.push({ kind: 'reduce', name: '防禦式決鬥', text: `持靈巧武器被近戰攻擊時，以反應使 AC +${profBonus}。`, cond: 'reaction' });
@@ -411,6 +414,7 @@ export function deriveDefence(input: DefenceInput): DefenceInfo {
     evasion: monk >= 7 || rogue >= 7,
     deflectAvg: monk >= 3 ? 5.5 + mods.DEX + monk : undefined,
     bladesongAc: sub('wizard', 'bladesinging', 2) ? (wizard >= 9 ? 4 : wizard >= 5 ? 3 : 2) : undefined,
+    dualWielder: feat('dual-wielder'),
     rage: barb >= 1,
     wildheart: heartUnknown,
     bearHeart,

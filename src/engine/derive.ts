@@ -642,7 +642,7 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
     passives,
     speed,
     // 警覺：先攻 +5
-    initiative: mods.DEX + (featIds.includes('alert') ? 5 : 0) + sumItems(items, (i) => i.initiative),
+    initiative: mods.DEX + initiativeBonus(classLevels, featIds) + sumItems(items, (i) => i.initiative),
     savingThrows,
     skills: skillResult.skills,
     skillChoices: skillResult.choices,
@@ -692,6 +692,21 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
 }
 
 /** 該職業在指定職業等級是否要選專長 */
+/**
+ * 先攻加值（遊戲 Boosts Initiative(N)）：警覺 +5、野性直覺（野蠻人 7 級）+3、
+ * 懼怖伏兵（幽域追獵者 3 級）+3、膽大妄為（風流劍客 3 級：盜賊 5 級前 +2、5～9 級 +3、10 級起 +4）
+ */
+export function initiativeBonus(classLevels: { classId: string; level: number; subclassId?: string }[], featIds: string[]): number {
+  const lv = (id: string) => classLevels.find((c) => c.classId === id);
+  let n = featIds.includes('alert') ? 5 : 0;
+  if ((lv('barbarian')?.level ?? 0) >= 7) n += 3;
+  const ranger = lv('ranger');
+  if (ranger && ranger.subclassId === 'gloom-stalker' && ranger.level >= 3) n += 3;
+  const rogue = lv('rogue');
+  if (rogue && rogue.subclassId === 'swashbuckler' && rogue.level >= 3) n += rogue.level >= 10 ? 4 : rogue.level >= 5 ? 3 : 2;
+  return n;
+}
+
 export function featLevelsOf(classId: string): number[] {
   const cls = CLASS_MAP[classId];
   if (!cls) return [];
