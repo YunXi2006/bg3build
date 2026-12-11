@@ -43,6 +43,9 @@ import {
   FULL_CASTER_SLOTS,
   HALF_CASTER_SLOTS,
   THIRD_CASTER_SLOTS,
+  RANGER_SLOTS,
+  ARCANE_TRICKSTER_SLOTS,
+  MULTICLASS_CASTER_MODIFIER,
   PACT_MAGIC,
 } from '../data/progressions';
 
@@ -425,15 +428,24 @@ export function deriveCharacter(build: BuildState): DerivedCharacter {
   if (slotCasters.length === 1) {
     const c = slotCasters[0];
     const t = effectiveCasterType(c);
-    const table = t === 'full' ? FULL_CASTER_SLOTS : t === 'half' ? HALF_CASTER_SLOTS : THIRD_CASTER_SLOTS;
+    // 詭術師 10 級的 6／2 只在 10 級之前沒兼職時保留（bg3.wiki〈Arcane Trickster〉）
+    let rogueCount = 0;
+    const rogueTenth = build.levels.findIndex((l) => l.classId === 'rogue' && ++rogueCount === 10);
+    const firstOther = build.levels.findIndex((l) => l.classId !== 'rogue');
+    const atAltered = c.classId === 'rogue' && rogueTenth >= 0 && (firstOther < 0 || firstOther > rogueTenth);
+    const table = t === 'full' ? FULL_CASTER_SLOTS
+      : t === 'half' ? (c.classId === 'ranger' ? RANGER_SLOTS : HALF_CASTER_SLOTS)
+        : atAltered ? ARCANE_TRICKSTER_SLOTS : THIRD_CASTER_SLOTS;
     sharedSlots = table[c.level - 1];
   } else if (slotCasters.length > 1) {
+    // 遊戲：各職業等級 × 係數（全 1、半 0.5、三分之一 0.34）相加後無條件捨去（bg3.wiki〈Spells〉）
     let casterLevel = 0;
     for (const c of slotCasters) {
-      const t = effectiveCasterType(c);
-      casterLevel += t === 'full' ? c.level : t === 'half' ? Math.floor(c.level / 2) : Math.floor(c.level / 3);
+      const t = effectiveCasterType(c) as 'full' | 'half' | 'third';
+      casterLevel += c.level * MULTICLASS_CASTER_MODIFIER[t];
     }
-    if (casterLevel > 0) sharedSlots = FULL_CASTER_SLOTS[Math.min(12, casterLevel) - 1];
+    const esl = Math.floor(casterLevel + 1e-9);
+    if (esl > 0) sharedSlots = FULL_CASTER_SLOTS[Math.min(12, esl) - 1];
   }
   const warlock = classLevels.find((c) => c.classId === 'warlock');
   const pactSlots = warlock ? PACT_MAGIC[warlock.level - 1] : undefined;

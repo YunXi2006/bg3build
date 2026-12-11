@@ -49,6 +49,17 @@ export const THIRD_CASTER_SLOTS: number[][] = [
   [4, 3, 0, 0, 0, 0], // 12
 ];
 
+/**
+ * 單一施法職業時的法術位表（遊戲 Progressions 的 ActionResource(SpellSlot) 逐級累加）。
+ * 和通用表不同的兩處：遊俠 12 級 3 環法術位 4 個；詭術師 10 級起 1 環 6 個、2 環 2 個
+ * （bg3.wiki：在詭術師 10 級前兼職會改用一般的 4／3）
+ */
+export const RANGER_SLOTS: number[][] = HALF_CASTER_SLOTS.map((row, i) => (i === 11 ? [4, 3, 4, 0, 0, 0] : row));
+export const ARCANE_TRICKSTER_SLOTS: number[][] = THIRD_CASTER_SLOTS.map((row, i) => (i >= 9 ? [6, 2, 0, 0, 0, 0] : row));
+
+/** 多職業施法者等級的係數（遊戲 ClassDescriptions 的 MulticlassSpellcasterModifier） */
+export const MULTICLASS_CASTER_MODIFIER = { full: 1, half: 0.5, third: 0.34 } as const;
+
 /** 魔導士的魔契施法：少量法術位、全部同環、短休回復 */
 export const PACT_MAGIC: { slots: number; slotLevel: number }[] = [
   { slots: 1, slotLevel: 1 }, // 1

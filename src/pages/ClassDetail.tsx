@@ -5,6 +5,7 @@ import {
   FULL_CASTER_SLOTS,
   HALF_CASTER_SLOTS,
   THIRD_CASTER_SLOTS,
+  RANGER_SLOTS,
   PACT_MAGIC,
 } from '../data/progressions';
 import { ABILITY_NAMES, proficiencyBonus } from '../types';
@@ -39,7 +40,7 @@ export default function ClassDetail() {
     );
   }
 
-  const slots = slotTableFor(cls.casterType);
+  const slots = cls.id === 'ranger' ? RANGER_SLOTS : slotTableFor(cls.casterType);
   const maxSpellLevel = slots
     ? Math.max(...slots.map((row) => row.filter((n) => n > 0).length))
     : 0;

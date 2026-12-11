@@ -193,6 +193,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
       hasBarb: !!barb,
       // 遊戲 LevelMapValue(MartialArts)，依武僧等級：1～2 級 d4、3～8 級 d6、9～12 級 d8
       monkDie: monk ? (monk.level >= 9 ? '1d8' : monk.level >= 3 ? '1d6' : '1d4') : '1d4',
+      hasMonk: !!monk,
       improvedSmite: paladin && paladin.level >= 11,
       canSmite: !!paladin && paladin.level >= 2,
       hasGwm: feats.includes('great-weapon-master'),
@@ -358,17 +359,23 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
     // 滅族者：以動作攻擊（觸發額外攻擊），再對 1.5 公尺內的另一個生物免費攻擊一次（每回合一次）
     const hordeOn = horde && detect.hordeBreaker && !fangs && !unarmed;
     const attacks = baseAttacks * (surge ? 2 : 1) + (dread ? 1 : 0) + (hordeOn ? 1 : 0);
+    // 武僧武器（遊戲 IsMonkWeaponAttack：擅長且不是雙手武器；兩用武器雙手持用仍算）：
+    // 敏捷高於力量時用敏捷（MartialArts_DextrousUnarmedAttacks），傷害骰取武藝骰與武器骰較高者（bg3.wiki〈Monk〉）
+    // 遠程武器是否適用 bg3.wiki 沒寫明，只算近戰
+    const monkWeapon = detect.hasMonk && !unarmed && !weapon.ranged && !weapon.twoHanded && proficient;
     const abilityMod = chaWeapon
       ? ch.mods.CHA
-      : weapon.ability === 'STR' ? ch.mods.STR
-        : weapon.ability === 'DEX' ? ch.mods.DEX
-          : Math.max(ch.mods.STR, ch.mods.DEX);
+      : monkWeapon || weapon.ability === 'finesse' ? Math.max(ch.mods.STR, ch.mods.DEX)
+        : weapon.ability === 'STR' ? ch.mods.STR
+          : ch.mods.DEX;
 
     // 兩用武器：副手沒有武器也沒有盾牌時雙手持用，用雙手傷害骰（遊戲 FightingStyle_GreatWeapon）
     const offhandBusy = hasShield || useOffhand || offWeaponEquipped;
     const twoHandGrip = !unarmed && !weapon.ranged && (!!weapon.twoHanded || (!!weapon.versatileDice && !offhandBusy));
     const versatileTwo = twoHandGrip && !weapon.twoHanded && !!weapon.versatileDice;
-    const dice = unarmed ? detect.monkDie : versatileTwo ? weapon.versatileDice! : weapon.dice;
+    const ownDice = versatileTwo ? weapon.versatileDice! : weapon.dice;
+    const martialDie = monkWeapon && diceAvg(parseDice(detect.monkDie)) > diceAvg(parseDice(ownDice));
+    const dice = unarmed || martialDie ? detect.monkDie : ownDice;
     // 巨武器戰鬥：雙手持用的近戰武器（含雙手持用的兩用武器）
     const gwfOk = hasStyle('gwf') && twoHandGrip;
     // 巨武器大師（重型近戰）／神射手（遠程）：−5 命中、+10 傷害
@@ -612,7 +619,7 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
 
     return {
       atkBonus: atkBonus - (powerAttackOk ? 5 : 0),
-      calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks, power, dice, versatileTwo, duelOk, gwfOk,
+      calc, result: calc(targetAC), powerAttackOk, chaWeapon, spellSmite, attacks, power, dice, versatileTwo, duelOk, gwfOk, martialDie, monkWeapon,
       tavern, manifest, savage, sneakOk, lifedrinker, gearFx, critRange,
       baseAttacks, surge, dread, curse, hate, symb, cleave, colo, manCount, flour, arcShot, assassin, mainMult,
       offhand, offhandProblem, effBonusAttacks, polearm, polearmOk, gwmBonus, precCount, reactOn, ripo,
@@ -1317,7 +1324,8 @@ export default function DprPanel({ ch, build }: { ch: DerivedCharacter; build: B
             {weaponResult.bAct && <>（含{weaponResult.bAct.name}）</>}
             {weaponResult.boomOn && <>（其中 1 次是轟鳴劍）</>}
             ・傷害骰 <b className="text-zinc-300">{weaponResult.dice}</b>
-            {weaponResult.versatileTwo && <>（兩用武器雙手持用：副手沒有武器也沒有盾牌）</>}
+            {weaponResult.martialDie && <>（武僧武器：武藝骰高於武器骰）</>}
+            {weaponResult.versatileTwo && !weaponResult.martialDie && <>（兩用武器雙手持用：副手沒有武器也沒有盾牌）</>}
             {weaponResult.duelOk && <>・對決 +2</>}
             {weaponResult.gwfOk && <>・巨武器戰鬥重擲 1、2</>}
             {weaponResult.brace !== undefined && <>・備戰</>}
